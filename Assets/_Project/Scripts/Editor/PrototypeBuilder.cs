@@ -95,15 +95,18 @@ namespace AWWC.Painting.Editor
                 Directory.CreateDirectory(dir);
             AssetDatabase.Refresh();
 
+            HudBuilder.ConfigureSprites();
+            FeedbackBuilder.ConfigureTextures();
             CreateMaterials();
             var settings = CreatePaintSettings();
             var tools = CreateTools();
+            ApplyToolPresentation(tools);
             var actions = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputPath);
             if (actions == null) throw new FileNotFoundException("Missing input actions at " + InputPath);
 
             var props = CreatePropPrefabs();
             var player = CreatePlayerPrefab(actions, tools);
-            var hud = CreateHudPrefab();
+            var hud = HudBuilder.Create($"{PrefabsDir}/HUD.prefab");
 
             CreateScene(settings, props, player, hud);
             AssetDatabase.SaveAssets();
@@ -178,6 +181,25 @@ namespace AWWC.Painting.Editor
                     t.edgeSoftness = 0.04f; t.edgeNoise = 0.18f; t.edgeNoiseFrequency = 2f; t.maxStrokeJoin = 2f;
                 }),
             };
+        }
+
+        /// <summary>Fills in icon, sound pitch and splatter for tools that don't have an icon yet.</summary>
+        static void ApplyToolPresentation(PaintToolDefinition[] tools)
+        {
+            (string icon, float pitch, float splatter)[] looks =
+            {
+                ("icon_brush.png", 1.25f, 28f),
+                ("icon_roller.png", 1.0f, 45f),
+                ("icon_wide_roller.png", 0.82f, 70f),
+            };
+            for (int i = 0; i < tools.Length && i < looks.Length; i++)
+            {
+                if (tools[i].icon != null) continue;
+                tools[i].icon = HudBuilder.LoadSprite(looks[i].icon);
+                tools[i].paintSoundPitch = looks[i].pitch;
+                tools[i].splatterPerSecond = looks[i].splatter;
+                EditorUtility.SetDirty(tools[i]);
+            }
         }
 
         static PaintToolDefinition GetOrCreateTool(string name, System.Action<PaintToolDefinition> setup)
@@ -477,6 +499,7 @@ namespace AWWC.Painting.Editor
             pivot.gameObject.AddComponent<AudioListener>();
             var camData = pivot.gameObject.AddComponent<UniversalAdditionalCameraData>();
             camData.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+            camData.renderPostProcessing = true;
             pivot.gameObject.tag = "MainCamera";
 
             var viewModels = new GameObject("ViewModels").transform;
@@ -502,6 +525,8 @@ namespace AWWC.Painting.Editor
             painter.mover = mover;
             painter.tools = models;
             painter.startToolIndex = 0;
+
+            FeedbackBuilder.AddToPlayer(root, pivot, painter, tank);
 
             return SavePrefab(root, $"{PrefabsDir}/Player.prefab");
         }
@@ -539,118 +564,6 @@ namespace AWWC.Painting.Editor
             return vm;
         }
 
-        // ------------------------------------------------------------------ HUD
-
-        static Font UIFont => Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-        static GameObject CreateHudPrefab()
-        {
-            var root = new GameObject("HUD", typeof(RectTransform));
-            var canvas = root.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 10;
-            var scaler = root.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-            var hud = root.AddComponent<PaintHUD>();
-            var t = root.transform;
-
-            // Area readout (top centre)
-            hud.areaNameText = Label(t, "AreaName", "Your Street", 24, new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(600f, 32f));
-            hud.areaSquareMetersText = Label(t, "AreaSquareMeters", "0.0 m²", 60, new Vector2(0.5f, 1f), new Vector2(0f, -78f), new Vector2(600f, 70f), FontStyle.Bold);
-            var bar = Bar(t, "AreaBar", new Vector2(0.5f, 1f), new Vector2(0f, -128f), new Vector2(460f, 12f), Color.white, out hud.areaFill, out _);
-            var marker = Box(bar, "GoalMarker", new Color(1f, 0.82f, 0.25f));
-            marker.anchorMin = new Vector2(0.8f, 0.5f);
-            marker.anchorMax = new Vector2(0.8f, 0.5f);
-            marker.sizeDelta = new Vector2(4f, 22f);
-            hud.goalMarker = marker;
-            hud.areaGoalText = Label(t, "AreaGoal", "0% colourful · goal 80%", 20, new Vector2(0.5f, 1f), new Vector2(0f, -152f), new Vector2(700f, 26f));
-
-            // Crosshair and prompts (centre)
-            var cross = Box(t, "Crosshair", Color.white);
-            cross.sizeDelta = new Vector2(8f, 8f);
-            hud.crosshair = cross.GetComponent<Image>();
-            hud.promptText = Label(t, "Prompt", "", 28, new Vector2(0.5f, 0.5f), new Vector2(0f, -70f), new Vector2(900f, 40f));
-            hud.bannerText = Label(t, "Banner", "Your Street came alive!", 64, new Vector2(0.5f, 0.5f), new Vector2(0f, 220f), new Vector2(1400f, 80f), FontStyle.Bold);
-            hud.bannerSubText = Label(t, "BannerSub", "The gate to The Village is open.", 30, new Vector2(0.5f, 0.5f), new Vector2(0f, 160f), new Vector2(1200f, 40f));
-
-            // Tank and hotbar (bottom centre)
-            hud.tankText = Label(t, "TankLabel", "Paint 30 / 30 m²", 22, new Vector2(0.5f, 0f), new Vector2(0f, 152f), new Vector2(500f, 30f));
-            Bar(t, "TankBar", new Vector2(0.5f, 0f), new Vector2(0f, 128f), new Vector2(380f, 14f), hud.tankColour, out hud.tankFill, out hud.tankFillImage);
-            hud.toolSlotBackgrounds = new Image[3];
-            hud.toolSlotLabels = new Text[3];
-            for (int i = 0; i < 3; i++)
-            {
-                var slot = Box(t, $"ToolSlot_{i + 1}", hud.slotColour);
-                slot.anchorMin = slot.anchorMax = new Vector2(0.5f, 0f);
-                slot.anchoredPosition = new Vector2((i - 1) * 190f, 70f);
-                slot.sizeDelta = new Vector2(176f, 50f);
-                hud.toolSlotBackgrounds[i] = slot.GetComponent<Image>();
-                var label = Label(slot, "Label", $"{i + 1}", 22, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(170f, 44f), FontStyle.Bold, outline: false);
-                label.color = new Color(0.15f, 0.15f, 0.17f);
-                hud.toolSlotLabels[i] = label;
-            }
-
-            // Controls
-            Label(t, "ControlsHint", "LMB paint   ·   1 / 2 / 3 or wheel: tools   ·   E: refill   ·   Shift: sprint   ·   Esc: free cursor",
-                18, new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(1400f, 26f));
-            var paused = Label(t, "PausedHint", "Click to play", 40, new Vector2(0.5f, 0.5f), new Vector2(0f, 0f), new Vector2(900f, 60f), FontStyle.Bold);
-            hud.pausedHint = paused.gameObject;
-
-            return SavePrefab(root, $"{PrefabsDir}/HUD.prefab");
-        }
-
-        static Text Label(Transform parent, string name, string text, int size, Vector2 anchor, Vector2 position, Vector2 dimensions, FontStyle style = FontStyle.Normal, bool outline = true)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = rt.anchorMax = anchor;
-            rt.anchoredPosition = position;
-            rt.sizeDelta = dimensions;
-            var label = go.AddComponent<Text>();
-            label.font = UIFont;
-            label.text = text;
-            label.fontSize = size;
-            label.fontStyle = style;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.color = Color.white;
-            label.raycastTarget = false;
-            label.horizontalOverflow = HorizontalWrapMode.Overflow;
-            if (outline)
-            {
-                var o = go.AddComponent<Outline>();
-                o.effectColor = new Color(0.1f, 0.1f, 0.12f, 0.8f);
-                o.effectDistance = new Vector2(1.5f, -1.5f);
-            }
-            return label;
-        }
-
-        static RectTransform Box(Transform parent, string name, Color colour)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var img = go.AddComponent<Image>();
-            img.color = colour;
-            img.raycastTarget = false;
-            return (RectTransform)go.transform;
-        }
-
-        static RectTransform Bar(Transform parent, string name, Vector2 anchor, Vector2 position, Vector2 size, Color fillColour, out RectTransform fill, out Image fillImage)
-        {
-            var bg = Box(parent, name, new Color(0f, 0f, 0f, 0.3f));
-            bg.anchorMin = bg.anchorMax = anchor;
-            bg.anchoredPosition = position;
-            bg.sizeDelta = size;
-            fill = Box(bg, "Fill", fillColour);
-            fill.anchorMin = Vector2.zero;
-            fill.anchorMax = new Vector2(0f, 1f);
-            fill.offsetMin = fill.offsetMax = Vector2.zero;
-            fillImage = fill.GetComponent<Image>();
-            return bg;
-        }
-
         // ------------------------------------------------------------------ scene
 
         static readonly Color SkyColour = new Color(0.82f, 0.83f, 0.85f);
@@ -679,6 +592,10 @@ namespace AWWC.Painting.Editor
             sun.transform.rotation = Quaternion.Euler(48f, -38f, 0f);
 
             new GameObject("PaintSystem").AddComponent<PaintSystem>().settings = settings;
+
+            var volume = new GameObject("PostProcessing").AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.sharedProfile = FeedbackBuilder.GetOrCreatePostProfile($"{SettingsDir}/PostProcessing.asset");
 
             // Ground and background city (not paintable).
             var environment = new GameObject("Environment").transform;

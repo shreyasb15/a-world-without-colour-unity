@@ -65,6 +65,15 @@ namespace AWWC.Painting.Tests
         {
             yield return LoadScene();
             var painter = Object.FindAnyObjectByType<PainterController>();
+
+            // The opening view: first-time hint, then the pause card.
+            yield return new WaitForSecondsRealtime(0.3f);
+            yield return Capture("00_start", null, Vector3.zero, painter);
+            FirstPersonController.SetCursorCaptured(false);
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return Capture("05_paused", null, Vector3.zero, painter);
+            FirstPersonController.SetCursorCaptured(true);
+
             painter.tank.infinite = true;
             painter.SelectTool(0); // brush
             // The first house (there are several House_A instances along the street).

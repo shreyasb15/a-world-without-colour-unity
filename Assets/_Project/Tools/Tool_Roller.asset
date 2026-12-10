@@ -21,4 +21,7 @@ MonoBehaviour:
   edgeNoise: 0.2
   edgeNoiseFrequency: 3
   maxStrokeJoin: 1.5
+  icon: {fileID: 21300000, guid: 4d275ea39c87d4feaacc15a802e6e11d, type: 3}
+  paintSoundPitch: 1
+  splatterPerSecond: 45
   paintPerSquareMeter: 1

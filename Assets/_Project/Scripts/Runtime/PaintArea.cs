@@ -27,6 +27,9 @@ namespace AWWC.Painting
 
         public UnityEvent onCompleted;
 
+        /// <summary>Raised when any area reaches its goal.</summary>
+        public static event System.Action<PaintArea> AreaCompleted;
+
         readonly List<PaintableSurface> surfaces = new List<PaintableSurface>();
 
         public float TotalArea { get; private set; }
@@ -73,6 +76,7 @@ namespace AWWC.Painting
             foreach (var go in disableOnComplete) if (go != null) go.SetActive(false);
             foreach (var go in enableOnComplete) if (go != null) go.SetActive(true);
             onCompleted?.Invoke();
+            AreaCompleted?.Invoke(this);
         }
     }
 }

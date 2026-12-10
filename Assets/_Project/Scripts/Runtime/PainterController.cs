@@ -32,6 +32,16 @@ namespace AWWC.Painting
         public bool HasPaintTarget { get; private set; }
         /// <summary>The refill station currently under the crosshair, if any.</summary>
         public RefillStation LookedAtStation { get; private set; }
+        /// <summary>True colour of the paintable object under the crosshair.</summary>
+        public Color TargetColour { get; private set; } = Color.white;
+        /// <summary>The colour of the paint on the tool: the last thing painted.</summary>
+        public Color PaintColour { get; private set; } = new Color(0.36f, 0.55f, 0.95f);
+        /// <summary>Where the last paint stamp landed, and the surface normal there.</summary>
+        public Vector3 LastHitPoint { get; private set; }
+        public Vector3 LastHitNormal { get; private set; } = Vector3.up;
+
+        /// <summary>Raised when the player switches tool (not for the starting tool).</summary>
+        public event System.Action<int> ToolChanged;
 
         InputAction paint, interact, tool1, tool2, tool3, toolScroll;
         readonly Collider[] overlapBuffer = new Collider[32];
@@ -55,7 +65,10 @@ namespace AWWC.Painting
         void OnEnable() => PaintableSurface.PaintedAreaChanged += OnPaintedAreaChanged;
         void OnDisable() => PaintableSurface.PaintedAreaChanged -= OnPaintedAreaChanged;
 
-        void Start() => SelectTool(Mathf.Clamp(startToolIndex, 0, tools.Length - 1));
+        void Start()
+        {
+            if (CurrentToolIndex < 0) SetTool(Mathf.Clamp(startToolIndex, 0, tools.Length - 1), notify: false);
+        }
 
         void Update()
         {
@@ -66,7 +79,8 @@ namespace AWWC.Painting
 
             bool wantsPaint = inControl && paint.IsPressed() && (tank == null || !tank.IsEmpty);
             Ray ray = viewCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
-            HasPaintTarget = FindPaintTarget(ray, out _);
+            HasPaintTarget = FindPaintTarget(ray, out var aimHit);
+            if (HasPaintTarget) TargetColour = aimHit.collider.GetComponentInParent<PaintableSurface>().TrueColour;
             IsPainting = wantsPaint && TryPaint(ray);
             if (!IsPainting) hasLastPoint = false;
 
@@ -85,13 +99,17 @@ namespace AWWC.Painting
             else if (scroll < -0.1f) SelectTool((CurrentToolIndex + 1) % tools.Length);
         }
 
-        public void SelectTool(int index)
+        public void SelectTool(int index) => SetTool(index, notify: true);
+
+        void SetTool(int index, bool notify)
         {
             if (tools == null || index < 0 || index >= tools.Length || index == CurrentToolIndex) return;
             CurrentToolIndex = index;
             for (int i = 0; i < tools.Length; i++)
                 tools[i].gameObject.SetActive(i == index);
+            tools[index].SetPaintColour(PaintColour);
             hasLastPoint = false;
+            if (notify) ToolChanged?.Invoke(index);
         }
 
         void UpdateInteraction(bool inControl)
@@ -164,7 +182,13 @@ namespace AWWC.Painting
             lastPoint = point;
             hasLastPoint = true;
             lastPaintTime = Time.time;
-            if (primary != null) tools[CurrentToolIndex].SetPaintColour(primary.TrueColour);
+            LastHitPoint = point;
+            LastHitNormal = hit.normal;
+            if (primary != null)
+            {
+                PaintColour = primary.TrueColour;
+                tools[CurrentToolIndex].SetPaintColour(PaintColour);
+            }
             return true;
         }
 

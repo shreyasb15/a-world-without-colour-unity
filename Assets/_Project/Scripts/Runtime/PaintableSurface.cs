@@ -27,6 +27,14 @@ namespace AWWC.Painting
         /// <summary>Raised when a surface's painted area changes. The float is the change in m².</summary>
         public static event Action<PaintableSurface, float> PaintedAreaChanged;
 
+        /// <summary>Raised once, the first time a surface becomes (almost) fully painted.</summary>
+        public static event Action<PaintableSurface> SurfaceCompleted;
+
+        /// <summary>Coverage at which an object counts as finished (for sparkles and sounds).</summary>
+        public const float CompleteThreshold = 0.97f;
+
+        public bool IsComplete { get; private set; }
+
         [Tooltip("Force a mask size (power of two). 0 = pick from the object's surface area.")]
         public int resolutionOverride;
 
@@ -142,6 +150,11 @@ namespace AWWC.Painting
             float delta = (coverage - Coverage) * SurfaceArea;
             Coverage = coverage;
             if (Mathf.Abs(delta) > 1e-5f) PaintedAreaChanged?.Invoke(this, delta);
+            if (!IsComplete && coverage >= CompleteThreshold)
+            {
+                IsComplete = true;
+                SurfaceCompleted?.Invoke(this);
+            }
             return true;
         }
 

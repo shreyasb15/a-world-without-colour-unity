@@ -16,7 +16,7 @@ A first-person prototype of the core mechanic: the world starts grey, and you pa
 | 1 / 2 / 3 or mouse wheel | Brush / Roller / Wide Roller |
 | E (looking at a paint bucket) | Refill paint |
 | Shift / Space | Sprint / jump |
-| Esc | Free the cursor (click to recapture) |
+| Esc | Pause (shows the controls; click to resume) |
 
 Gamepad works too: right trigger paints, X/West refills.
 
@@ -27,6 +27,14 @@ Gamepad works too: right trigger paints, X/West refills.
 - The surface shader (`AWWC/Paintable Lit`) shows a grey version of the material's **True Colour** where the mask is empty, and the real colour where it's painted.
 - **Coverage** is measured on the GPU: the mask's small mip is read back asynchronously and compared with a reference mip of the mesh's UV layout, which gives an exact painted share of the surface. Painted m² = coverage × the object's surface area.
 - The paint **tank** drains by newly coloured m², so repainting is free. Refill at the striped paint buckets.
+
+## Presentation
+
+- **HUD** (`Prefabs/HUD`): an area card (m² painted with a count-up, progress towards the goal, "objects left" near the end), a crosshair ring tinted with the colour of whatever you're aiming at, a paint meter in your current paint colour (it pulses when low), a tool hotbar with icons, first-time hints, the "came alive" banner, and a pause card with the controls. Everything is ordinary uGUI using the Fredoka font, so edit the prefab directly.
+- **Feel** (`PaintFeedback` on the Player): paint droplets fly off the tool, sparkles and a chime when an object is fully painted (chimes rise in pitch in quick runs), confetti when an area comes alive, plus a painting loop and refill, empty and tool-switch sounds.
+- **Post-processing** (`Settings/PostProcessing`): neutral tone mapping, a little extra exposure and saturation, soft bloom and a vignette.
+- **Generated art and audio:** the UI sprites, FX textures and sound effects are made by `Tools/generate_ui_assets.py` (needs Pillow). Re-run it to tweak them, or replace the PNG/WAV files with your own.
+- **Font:** Fredoka (Regular and SemiBold) by The Fredoka Project Authors, under the SIL Open Font License (`UI/Fonts/Fredoka-OFL.txt`).
 
 ## What's where (`Assets/_Project`)
 
@@ -39,7 +47,10 @@ Gamepad works too: right trigger paints, X/West refills.
 | `Tools/` | `Tool_Brush`, `Tool_Roller`, `Tool_WideRoller` (reach, footprint, edge raggedness, paint use) |
 | `Settings/PaintSettings` | Mask texels per metre, min/max mask size, coverage measurement rate |
 | `Input/PainterControls` | Input actions (rebind here) |
-| `Shaders/` | `PaintableLit.shader`, `PaintStamp.shader` |
+| `Shaders/` | `PaintableLit.shader`, `PaintStamp.shader`, `ParticleUnlit.shader` |
+| `UI/` | Fonts and sprites (rounded panels, crosshair ring, tool icons) |
+| `FX/` | Particle materials and textures (droplets, sparkles, confetti) |
+| `Audio/` | Sound effects |
 | `Scripts/Runtime/` | `PaintSystem`, `PaintableSurface`, `PaintArea`, `PainterController`, `PaintTank`, `RefillStation`, `FirstPersonController`, `ToolViewModel`, `PaintHUD` |
 | `Scripts/Editor/` | Prototype builder, the UV2 tool, the `PaintableSurface` inspector |
 | `Meshes/Primitives/` | Generated prop meshes (size baked in, paint UVs added) |
