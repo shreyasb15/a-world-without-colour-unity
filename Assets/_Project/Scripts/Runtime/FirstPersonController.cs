@@ -13,6 +13,8 @@ namespace AWWC.Painting
         [Header("Movement")]
         public float walkSpeed = 4.5f;
         public float sprintSpeed = 7.5f;
+        [Tooltip("Set by upgrades. Multiplies walk and sprint speed.")]
+        public float speedMultiplier = 1f;
         public float acceleration = 14f;
         public float jumpHeight = 1.1f;
         public float gravity = -22f;
@@ -61,8 +63,13 @@ namespace AWWC.Painting
         void Update()
         {
             var kb = Keyboard.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame) SetCursorCaptured(false);
-            else if (!CursorCaptured && attack.WasPressedThisFrame()) SetCursorCaptured(true);
+            // A menu (the shop) owns the cursor while it's open, and on the frame it closes.
+            bool menuBusy = MenuOpen || MenuClosedFrame == Time.frameCount;
+            if (!menuBusy)
+            {
+                if (kb != null && kb.escapeKey.wasPressedThisFrame) SetCursorCaptured(false);
+                else if (!CursorCaptured && attack.WasPressedThisFrame()) SetCursorCaptured(true);
+            }
 
             UpdateLook();
             UpdateMove();
@@ -86,7 +93,7 @@ namespace AWWC.Painting
         void UpdateMove()
         {
             Vector2 input = CursorCaptured ? move.ReadValue<Vector2>() : Vector2.zero;
-            float speed = sprint.IsPressed() ? sprintSpeed : walkSpeed;
+            float speed = (sprint.IsPressed() ? sprintSpeed : walkSpeed) * speedMultiplier;
             Vector3 target = (transform.right * input.x + transform.forward * input.y) * speed;
             horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, target, acceleration * speed * Time.deltaTime);
 
@@ -101,8 +108,16 @@ namespace AWWC.Painting
             controller.Move((horizontalVelocity + Vector3.up * verticalVelocity) * Time.deltaTime);
         }
 
+        /// <summary>True while a menu such as the shop is open (it handles Esc itself).</summary>
+        public static bool MenuOpen { get; set; }
+        /// <summary>Frame a menu closed on, so the same key press doesn't also pause.</summary>
+        public static int MenuClosedFrame { get; set; } = -1;
+        /// <summary>Time the cursor was last captured; clicks right after don't paint.</summary>
+        public static float CapturedAt { get; private set; } = -999f;
+
         public static void SetCursorCaptured(bool captured)
         {
+            if (captured && !CursorCaptured) CapturedAt = Time.unscaledTime;
             CursorCaptured = captured;
             Cursor.lockState = captured ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !captured;

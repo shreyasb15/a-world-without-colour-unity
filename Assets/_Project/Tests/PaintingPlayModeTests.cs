@@ -41,7 +41,10 @@ namespace AWWC.Painting.Tests
             Assert.That(road.IsInitialised, "road should have a paint mask");
             Assert.That(road.Coverage, Is.EqualTo(0f));
 
-            painter.SelectTool(1); // roller
+            var upgrades = painter.upgrades;
+            upgrades.SetLevel(upgrades.UnlockFor(1), 1); // own the roller
+            painter.SelectTool(1);
+            Assert.That(painter.CurrentToolIndex, Is.EqualTo(1));
             // Roll a strip down the road, as if walking forward while painting the floor.
             for (int i = 0; i < 60; i++)
             {
@@ -56,6 +59,9 @@ namespace AWWC.Painting.Tests
             Assert.That(road.Coverage, Is.LessThan(0.2f));
             Assert.That(area.PaintedArea, Is.GreaterThan(1f));
             Assert.That(tank.Current, Is.LessThan(tank.capacity));
+            var wallet = Object.FindAnyObjectByType<Wallet>();
+            Debug.Log($"AWWC test: coins after the strip {wallet.Coins}");
+            Assert.That(wallet.Coins, Is.GreaterThanOrEqualTo(5), "painting should earn coins");
 
             yield return Capture("01_roller_on_road", new Vector3(5.5f, 4.5f, 1f), new Vector3(1.5f, 0f, 9f), painter);
         }
@@ -122,6 +128,56 @@ namespace AWWC.Painting.Tests
             yield return Capture("04_player_view", null, Vector3.zero, painter);
         }
 
+        [UnityTest]
+        public IEnumerator Shop_LocksToolsAndSellsUpgrades()
+        {
+            yield return LoadScene();
+            var painter = Object.FindAnyObjectByType<PainterController>();
+            var upgrades = painter.upgrades;
+            var wallet = Object.FindAnyObjectByType<Wallet>();
+            var tank = painter.tank;
+            var rollerUnlock = upgrades.UnlockFor(1);
+            var wideUnlock = upgrades.UnlockFor(2);
+            var tankUpgrade = upgrades.catalogue.First(u => u.kind == UpgradeKind.TankCapacity);
+
+            // Only the brush to start with.
+            painter.SelectTool(1);
+            Assert.That(painter.CurrentToolIndex, Is.EqualTo(0), "roller should be locked");
+            Assert.That(upgrades.Purchase(rollerUnlock), Is.EqualTo(PurchaseResult.CannotAfford));
+            Assert.That(upgrades.Check(wideUnlock), Is.EqualTo(PurchaseResult.NeedsPrerequisite));
+            Assert.That(tank.capacity, Is.EqualTo(40f));
+
+            // Earn some coins and spend them.
+            wallet.Add(200f);
+            int before = wallet.Coins;
+            Assert.That(upgrades.Purchase(rollerUnlock), Is.EqualTo(PurchaseResult.Bought));
+            Assert.That(wallet.Coins, Is.EqualTo(before - rollerUnlock.costs[0]));
+            painter.SelectTool(1);
+            Assert.That(painter.CurrentToolIndex, Is.EqualTo(1), "roller should be usable after buying");
+            Assert.That(upgrades.Purchase(rollerUnlock), Is.EqualTo(PurchaseResult.Maxed));
+
+            Assert.That(upgrades.Purchase(tankUpgrade), Is.EqualTo(PurchaseResult.Bought));
+            Assert.That(tank.capacity, Is.EqualTo(tankUpgrade.values[1]));
+            Assert.That(tank.Current, Is.EqualTo(tank.capacity), "a bigger tank comes full");
+
+            // Open the shop from the truck and look at it.
+            var truck = Object.FindAnyObjectByType<ShopStation>();
+            Assert.That(truck, Is.Not.Null);
+            truck.Interact(painter);
+            yield return new WaitForSecondsRealtime(0.5f);
+            var shop = ShopUI.Instance;
+            Assert.That(shop.IsOpen);
+            Assert.That(FirstPersonController.CursorCaptured, Is.False);
+            yield return Capture("06_shop", null, Vector3.zero, painter);
+            shop.Close();
+            Assert.That(FirstPersonController.CursorCaptured);
+            Assert.That(FirstPersonController.MenuOpen, Is.False);
+
+            // The truck itself, once the shop has faded out.
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return Capture("07_truck", new Vector3(7.5f, 2.6f, 17.5f), truck.transform.position + Vector3.up * 1.5f, painter);
+        }
+
         /// <summary>
         /// Renders a view (and the HUD) to a PNG in AWWC_SHOT_DIR. With no position given, it
         /// renders the player's own camera.
@@ -143,11 +199,14 @@ namespace AWWC.Painting.Tests
                 cam.transform.LookAt(lookAt);
             }
 
-            var canvas = Object.FindAnyObjectByType<Canvas>();
-            var oldMode = canvas.renderMode;
-            canvas.renderMode = RenderMode.ScreenSpaceCamera;
-            canvas.worldCamera = cam;
-            canvas.planeDistance = 0.1f;
+            // Overlay canvases don't render into a camera's texture, so switch them for the shot.
+            var canvases = Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c => c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay).ToArray();
+            foreach (var c in canvases)
+            {
+                c.renderMode = RenderMode.ScreenSpaceCamera;
+                c.worldCamera = cam;
+                c.planeDistance = 0.5f - c.sortingOrder * 0.01f; // higher sorting order = nearer
+            }
             Canvas.ForceUpdateCanvases();
 
             var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32);
@@ -165,7 +224,7 @@ namespace AWWC.Painting.Tests
             Object.Destroy(tex);
             rt.Release();
 
-            canvas.renderMode = oldMode;
+            foreach (var c in canvases) c.renderMode = RenderMode.ScreenSpaceOverlay;
             cam.transform.SetPositionAndRotation(oldPos, oldRot);
         }
     }

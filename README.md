@@ -28,6 +28,14 @@ Gamepad works too: right trigger paints, X/West refills.
 - **Coverage** is measured on the GPU: the mask's small mip is read back asynchronously and compared with a reference mip of the mesh's UV layout, which gives an exact painted share of the surface. Painted m² = coverage × the object's surface area.
 - The paint **tank** drains by newly coloured m², so repainting is free. Refill at the striped paint buckets.
 
+## Coins and the Paints & Co. shop
+
+- You earn **1 coin per m²** of new colour, plus a **bonus for each finished object** (bigger objects pay more). Tune both on the Player's `PaintEconomy`.
+- You start with only the **brush**. Look at the **Paints & Co. truck** parked on the street and press **E** to open the shop. Esc or E closes it.
+- Each item in the shop is an `UpgradeDefinition` asset in `Assets/_Project/Upgrades`. Edit names, prices (`Costs`) and per-level values (`Values`, where element 0 is the starting value) in the Inspector. To add an item, create one via *Assets > Create > AWWC > Upgrade* and add it to the Player's `PlayerUpgrades` catalogue.
+- Items: Roller and Wide Roller (tool unlocks), Bigger Tank, Quick Shoes (move speed), Extension Pole (reach), Wider Strokes (stroke width) and Coin Bonus.
+- For testing, the Player's `Wallet` has an *Add 500 Coins* context-menu item.
+
 ## Presentation
 
 - **HUD** (`Prefabs/HUD`): an area card (m² painted with a count-up, progress towards the goal, "objects left" near the end), a crosshair ring tinted with the colour of whatever you're aiming at, a paint meter in your current paint colour (it pulses when low), a tool hotbar with icons, first-time hints, the "came alive" banner, and a pause card with the controls. Everything is ordinary uGUI using the Fredoka font, so edit the prefab directly.

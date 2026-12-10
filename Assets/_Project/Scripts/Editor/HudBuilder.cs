@@ -14,23 +14,27 @@ namespace AWWC.Painting.Editor
         public const string FontsDir = "Assets/_Project/UI/Fonts";
 
         // Palette
-        static readonly Color Panel = new Color(0.10f, 0.12f, 0.19f, 0.8f);
-        static readonly Color PanelSoft = new Color(0.10f, 0.12f, 0.19f, 0.65f);
-        static readonly Color Track = new Color(1f, 1f, 1f, 0.16f);
-        static readonly Color Accent = new Color(1f, 0.79f, 0.29f);
-        static readonly Color TextMain = Color.white;
-        static readonly Color TextSoft = new Color(0.86f, 0.88f, 0.94f, 0.9f);
-        static readonly Color Ink = new Color(0.13f, 0.14f, 0.2f);
+        internal static readonly Color Panel = new Color(0.10f, 0.12f, 0.19f, 0.8f);
+        internal static readonly Color PanelSoft = new Color(0.10f, 0.12f, 0.19f, 0.65f);
+        internal static readonly Color Track = new Color(1f, 1f, 1f, 0.16f);
+        internal static readonly Color Accent = new Color(1f, 0.79f, 0.29f);
+        internal static readonly Color TextMain = Color.white;
+        internal static readonly Color TextSoft = new Color(0.86f, 0.88f, 0.94f, 0.9f);
+        internal static readonly Color Ink = new Color(0.13f, 0.14f, 0.2f);
 
-        static Font regular, semiBold;
-        static Sprite rounded16, rounded40, circle, ring, glow, drop;
+        internal static Font regular, semiBold;
+        internal static Sprite rounded16, rounded40, circle, ring, glow, drop;
 
         /// <summary>Sets import settings on the UI sprites (sliced borders, no mipmaps).</summary>
         public static void ConfigureSprites()
         {
             ConfigureSprite("ui_rounded_16.png", new Vector4(20, 20, 20, 20));
             ConfigureSprite("ui_rounded_40.png", new Vector4(44, 44, 44, 44));
-            foreach (var n in new[] { "ui_circle.png", "ui_ring.png", "ui_glow.png", "icon_brush.png", "icon_roller.png", "icon_wide_roller.png", "icon_paint_drop.png" })
+            foreach (var n in new[]
+                     {
+                         "ui_circle.png", "ui_ring.png", "ui_glow.png", "icon_brush.png", "icon_roller.png", "icon_wide_roller.png", "icon_paint_drop.png",
+                         "icon_coin.png", "icon_lock.png", "icon_tank.png", "icon_reach.png", "icon_width.png", "icon_coins.png", "icon_speed.png",
+                     })
                 ConfigureSprite(n, Vector4.zero);
         }
 
@@ -52,7 +56,8 @@ namespace AWWC.Painting.Editor
 
         public static Sprite LoadSprite(string file) => AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesDir}/{file}");
 
-        public static GameObject Create(string prefabPath)
+        /// <summary>Loads the fonts and sprites the builders share.</summary>
+        internal static void LoadStyle()
         {
             regular = AssetDatabase.LoadAssetAtPath<Font>($"{FontsDir}/Fredoka-Regular.ttf");
             semiBold = AssetDatabase.LoadAssetAtPath<Font>($"{FontsDir}/Fredoka-SemiBold.ttf");
@@ -62,7 +67,11 @@ namespace AWWC.Painting.Editor
             ring = LoadSprite("ui_ring.png");
             glow = LoadSprite("ui_glow.png");
             drop = LoadSprite("icon_paint_drop.png");
+        }
 
+        public static GameObject Create(string prefabPath)
+        {
+            LoadStyle();
             var root = new GameObject("HUD", typeof(RectTransform));
             var canvas = root.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -72,9 +81,12 @@ namespace AWWC.Painting.Editor
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
             var hud = root.AddComponent<PaintHUD>();
+            hud.rootGroup = root.AddComponent<CanvasGroup>();
+            hud.rootGroup.blocksRaycasts = false;
             var t = root.transform;
 
             BuildAreaCard(t, hud);
+            BuildCoins(t, hud);
             BuildCentre(t, hud);
             BuildBottom(t, hud);
             BuildBanner(t, hud);
@@ -121,6 +133,25 @@ namespace AWWC.Painting.Editor
             Rounded(chip, PanelSoft, 17f);
             hud.objectsLeftGroup = chip.gameObject.AddComponent<CanvasGroup>();
             hud.objectsLeftText = Txt(chip, "Label", "3 objects left", 18, semiBold, TextMain, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(190f, 34f));
+        }
+
+        public static readonly Color CoinGold = new Color(1f, 0.79f, 0.29f);
+
+        static void BuildCoins(Transform parent, PaintHUD hud)
+        {
+            var chip = Rect(parent, "Coins", new Vector2(0f, 1f), new Vector2(28f, -26f), new Vector2(190f, 62f), new Vector2(0f, 1f));
+            Rounded(chip, Panel, 31f);
+            var icon = Rect(chip, "CoinIcon", new Vector2(0f, 0.5f), new Vector2(34f, 0f), new Vector2(40f, 40f));
+            var iconImg = icon.gameObject.AddComponent<Image>();
+            iconImg.sprite = LoadSprite("icon_coin.png");
+            iconImg.color = CoinGold;
+            iconImg.raycastTarget = false;
+            hud.coinsIcon = icon;
+            hud.coinsText = Txt(chip, "Amount", "0", 34, semiBold, TextMain, TextAnchor.MiddleLeft, new Vector2(20f, 0f), new Vector2(110f, 44f));
+
+            var gain = Rect(parent, "CoinGain", new Vector2(0f, 1f), new Vector2(40f, -96f), new Vector2(160f, 34f), new Vector2(0f, 1f));
+            hud.coinGainGroup = gain.gameObject.AddComponent<CanvasGroup>();
+            hud.coinGainText = Txt(gain, "Label", "+12", 28, semiBold, CoinGold, TextAnchor.MiddleLeft, Vector2.zero, new Vector2(160f, 34f), shadowStrength: 0.45f);
         }
 
         static void BuildCentre(Transform parent, PaintHUD hud)
@@ -183,7 +214,12 @@ namespace AWWC.Painting.Editor
                 iconImg.preserveAspect = true;
                 iconImg.raycastTarget = false;
                 var key = Txt(slot, "Key", (i + 1).ToString(), 19, semiBold, TextMain, TextAnchor.MiddleCenter, new Vector2(-31f, 31f), new Vector2(24f, 24f), shadow: false);
-                hud.toolSlots[i] = new PaintHUD.ToolSlot { root = slot, background = bg, icon = iconImg, keyLabel = key };
+                var lockRt = Rect(slot, "Lock", new Vector2(0.5f, 0.5f), new Vector2(30f, 30f), new Vector2(24f, 24f));
+                var lockImg = lockRt.gameObject.AddComponent<Image>();
+                lockImg.sprite = LoadSprite("icon_lock.png");
+                lockImg.color = new Color(1f, 1f, 1f, 0.9f);
+                lockImg.raycastTarget = false;
+                hud.toolSlots[i] = new PaintHUD.ToolSlot { root = slot, background = bg, icon = iconImg, keyLabel = key, lockIcon = lockImg };
             }
 
             var toolName = Rect(parent, "ToolName", new Vector2(0.5f, 0f), new Vector2(0f, 196f), new Vector2(300f, 34f), new Vector2(0.5f, 0f));
@@ -262,7 +298,7 @@ namespace AWWC.Painting.Editor
 
         // ------------------------------------------------------------------ helpers
 
-        static RectTransform Rect(Transform parent, string name, Vector2 anchor, Vector2 position, Vector2 size, Vector2? pivot = null)
+        internal static RectTransform Rect(Transform parent, string name, Vector2 anchor, Vector2 position, Vector2 size, Vector2? pivot = null)
         {
             var go = new GameObject(name, typeof(RectTransform));
             go.transform.SetParent(parent, false);
@@ -275,7 +311,7 @@ namespace AWWC.Painting.Editor
         }
 
         /// <summary>A rounded panel. <paramref name="radius"/> is the corner radius in canvas pixels.</summary>
-        static Image Rounded(RectTransform rt, Color colour, float radius, Sprite sprite = null)
+        internal static Image Rounded(RectTransform rt, Color colour, float radius, Sprite sprite = null)
         {
             sprite = sprite != null ? sprite : rounded16;
             float spriteRadius = sprite == rounded40 ? 40f : 16f;
@@ -288,7 +324,7 @@ namespace AWWC.Painting.Editor
             return img;
         }
 
-        static Text Txt(Transform parent, string name, string text, int size, Font font, Color colour, TextAnchor align,
+        internal static Text Txt(Transform parent, string name, string text, int size, Font font, Color colour, TextAnchor align,
             Vector2 position, Vector2 dimensions, bool top = false, bool shadow = true, float shadowStrength = 0.3f)
         {
             var rt = Rect(parent, name, top ? new Vector2(0.5f, 1f) : new Vector2(0.5f, 0.5f), position, dimensions);

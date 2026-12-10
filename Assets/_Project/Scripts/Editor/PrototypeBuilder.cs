@@ -64,6 +64,7 @@ namespace AWWC.Painting.Editor
             ("BarrierRed", "#E03C31"), ("BarrierWhite", "#F5F5F5"),
             ("BucketRed", "#E04848"), ("BucketYellow", "#F2C94C"), ("BucketGreen", "#4CAF50"), ("BucketBlue", "#3E7CC9"),
             ("BucketPaint", "#2F6FE0"), ("Pallet", "#B08050"),
+            ("TruckBody", "#F4EEE2"), ("TruckTrim", "#E04848"), ("TruckGlass", "#9FD8F0"), ("TruckInterior", "#3A3F55"), ("TruckTyre", "#2B2B2B"),
             ("BrushHandle", "#C0502A"), ("RollerHandle", "#2D5DA8"), ("ToolMetal", "#B8BCC2"), ("ToolTip", "#F2F2F2"),
         };
 
@@ -104,11 +105,16 @@ namespace AWWC.Painting.Editor
             var actions = AssetDatabase.LoadAssetAtPath<InputActionAsset>(InputPath);
             if (actions == null) throw new FileNotFoundException("Missing input actions at " + InputPath);
 
+            var catalogue = ShopBuilder.CreateUpgrades();
             var props = CreatePropPrefabs();
-            var player = CreatePlayerPrefab(actions, tools);
+            var player = CreatePlayerPrefab(actions, tools, catalogue);
             var hud = HudBuilder.Create($"{PrefabsDir}/HUD.prefab");
+            var row = ShopBuilder.CreateRowPrefab($"{PrefabsDir}/ShopRow.prefab");
+            var shop = ShopBuilder.CreateShopPrefab($"{PrefabsDir}/ShopUI.prefab", row,
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{Root}/Audio/sfx_purchase.wav"),
+                AssetDatabase.LoadAssetAtPath<AudioClip>($"{Root}/Audio/sfx_denied.wav"));
 
-            CreateScene(settings, props, player, hud);
+            CreateScene(settings, props, player, hud, shop, actions);
             AssetDatabase.SaveAssets();
         }
 
@@ -303,7 +309,7 @@ namespace AWWC.Painting.Editor
 
         class Props
         {
-            public GameObject streetSegment, fence, houseA, houseB, carYellow, carBlue, tree, hydrant, lamp, bin, bench, bucket, barrier;
+            public GameObject streetSegment, fence, houseA, houseB, carYellow, carBlue, tree, hydrant, lamp, bin, bench, bucket, barrier, shopTruck;
         }
 
         static Props CreatePropPrefabs()
@@ -321,6 +327,7 @@ namespace AWWC.Painting.Editor
             p.bin = SavePrefab(BuildBin(), $"{PropPrefabsDir}/Bin.prefab");
             p.bench = SavePrefab(BuildBench(), $"{PropPrefabsDir}/Bench.prefab");
             p.bucket = SavePrefab(BuildPaintBucket(), $"{PrefabsDir}/PaintBucket_Refill.prefab");
+            p.shopTruck = SavePrefab(BuildShopTruck(), $"{PrefabsDir}/PaintsAndCo_Truck.prefab");
             p.barrier = SavePrefab(BuildBarrier(), $"{PropPrefabsDir}/ConstructionBarrier.prefab");
             return p;
         }
@@ -458,6 +465,81 @@ namespace AWWC.Painting.Editor
         }
 
         // Red/white construction barrier across X (16 m), with a solid collider. Not paintable.
+        // The Paints & Co. truck: a van facing +Z with its serving hatch on the +X side. Not paintable.
+        static GameObject BuildShopTruck()
+        {
+            var root = new GameObject("PaintsAndCo_Truck");
+            var t = root.transform;
+            Plain(t, "Body", PrimitiveType.Cube, new Vector3(2.3f, 2.3f, 4.6f), new Vector3(0f, 1.55f, -0.4f), "TruckBody");
+            Plain(t, "Cab", PrimitiveType.Cube, new Vector3(2.2f, 1.7f, 1.5f), new Vector3(0f, 1.2f, 2.65f), "TruckTrim");
+            Plain(t, "Windscreen", PrimitiveType.Cube, new Vector3(2.0f, 0.6f, 0.06f), new Vector3(0f, 1.65f, 3.41f), "TruckGlass", shadows: false);
+            Plain(t, "Stripe", PrimitiveType.Cube, new Vector3(2.32f, 0.22f, 4.62f), new Vector3(0f, 0.75f, -0.4f), "TruckTrim");
+            int w = 0;
+            foreach (float x in new[] { -1.05f, 1.05f })
+            foreach (float z in new[] { -1.9f, 2.4f })
+                Plain(t, $"Wheel_{w++}", PrimitiveType.Cylinder, new Vector3(0.8f, 0.14f, 0.8f), new Vector3(x, 0.4f, z), "TruckTyre", new Vector3(0f, 0f, 90f));
+
+            // Serving hatch with shelves of paint cans
+            Plain(t, "Hatch", PrimitiveType.Cube, new Vector3(0.06f, 1.2f, 3.2f), new Vector3(1.13f, 1.95f, -0.4f), "TruckInterior", shadows: false);
+            string[] canColours = { "BucketRed", "BucketYellow", "BucketGreen", "BucketBlue", "BarrierWhite" };
+            var random = new System.Random(4);
+            for (int shelf = 0; shelf < 3; shelf++)
+            {
+                float y = 1.48f + shelf * 0.4f;
+                Plain(t, $"Shelf_{shelf}", PrimitiveType.Cube, new Vector3(0.3f, 0.04f, 3.1f), new Vector3(1.0f, y - 0.02f, -0.4f), "Pallet", shadows: false);
+                for (int c = 0; c < 9; c++)
+                    Plain(t, $"Can_{shelf}_{c}", PrimitiveType.Cylinder, new Vector3(0.2f, 0.12f, 0.2f), new Vector3(1.03f, y + 0.12f, -1.8f + c * 0.35f),
+                        canColours[random.Next(canColours.Length)], shadows: false);
+            }
+            Plain(t, "Counter", PrimitiveType.Cube, new Vector3(0.45f, 0.08f, 3.3f), new Vector3(1.32f, 1.33f, -0.4f), "Pallet");
+
+            // Striped awning over the hatch
+            for (int i = 0; i < 7; i++)
+                Plain(t, $"Awning_{i}", PrimitiveType.Cube, new Vector3(0.9f, 0.05f, 0.5f), new Vector3(1.5f, 2.72f, -1.9f + i * 0.5f),
+                    i % 2 == 0 ? "TruckTrim" : "BarrierWhite", new Vector3(0f, 0f, -14f));
+
+            // Giant paint can on the roof
+            Plain(t, "RoofCan", PrimitiveType.Cylinder, new Vector3(1.2f, 0.45f, 1.2f), new Vector3(0f, 3.15f, -1.4f), "BucketRed");
+            Plain(t, "RoofCanPaint", PrimitiveType.Cylinder, new Vector3(1.1f, 0.02f, 1.1f), new Vector3(0f, 3.61f, -1.4f), "BucketYellow");
+
+            // Sign board with the shop name on both sides
+            Plain(t, "SignBoard", PrimitiveType.Cube, new Vector3(0.12f, 0.7f, 2.6f), new Vector3(0f, 3.1f, 0.6f), "TruckTrim");
+            SignText(t, "Sign_Right", new Vector3(0.07f, 3.1f, 0.6f), -90f);
+            SignText(t, "Sign_Left", new Vector3(-0.07f, 3.1f, 0.6f), 90f);
+
+            var box = root.AddComponent<BoxCollider>();
+            box.center = new Vector3(0f, 1.6f, 0.3f);
+            box.size = new Vector3(2.5f, 3.2f, 6.4f);
+            var station = root.AddComponent<ShopStation>();
+            station.prompt = "Open Paints & Co.";
+            return root;
+        }
+
+        static void SignText(Transform parent, string name, Vector3 position, float yaw)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var canvas = go.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var rt = (RectTransform)go.transform;
+            rt.sizeDelta = new Vector2(250f, 60f);
+            rt.localPosition = position;
+            rt.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            rt.localScale = Vector3.one * 0.01f;
+            var label = new GameObject("Label", typeof(RectTransform)).AddComponent<Text>();
+            label.transform.SetParent(go.transform, false);
+            var lrt = label.rectTransform;
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = lrt.offsetMax = Vector2.zero;
+            label.font = AssetDatabase.LoadAssetAtPath<Font>($"{HudBuilder.FontsDir}/Fredoka-SemiBold.ttf");
+            label.text = "PAINTS & CO.";
+            label.fontSize = 40;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.color = Color.white;
+            label.raycastTarget = false;
+        }
+
         static GameObject BuildBarrier()
         {
             var root = new GameObject("ConstructionBarrier");
@@ -478,7 +560,7 @@ namespace AWWC.Painting.Editor
 
         // ------------------------------------------------------------------ player
 
-        static GameObject CreatePlayerPrefab(InputActionAsset actions, PaintToolDefinition[] tools)
+        static GameObject CreatePlayerPrefab(InputActionAsset actions, PaintToolDefinition[] tools, List<UpgradeDefinition> catalogue)
         {
             var root = new GameObject("Player");
             var cc = root.AddComponent<CharacterController>();
@@ -512,7 +594,7 @@ namespace AWWC.Painting.Editor
             };
 
             var tank = root.AddComponent<PaintTank>();
-            tank.capacity = 30f;
+            tank.capacity = 40f;
 
             var mover = root.AddComponent<FirstPersonController>();
             mover.actions = actions;
@@ -525,6 +607,18 @@ namespace AWWC.Painting.Editor
             painter.mover = mover;
             painter.tools = models;
             painter.startToolIndex = 0;
+
+            var wallet = root.AddComponent<Wallet>();
+            var upgrades = root.AddComponent<PlayerUpgrades>();
+            upgrades.wallet = wallet;
+            upgrades.tank = tank;
+            upgrades.mover = mover;
+            upgrades.catalogue = catalogue;
+            upgrades.startingTools = new[] { 0 };
+            painter.upgrades = upgrades;
+            var economy = root.AddComponent<PaintEconomy>();
+            economy.wallet = wallet;
+            economy.upgrades = upgrades;
 
             FeedbackBuilder.AddToPlayer(root, pivot, painter, tank);
 
@@ -568,7 +662,7 @@ namespace AWWC.Painting.Editor
 
         static readonly Color SkyColour = new Color(0.82f, 0.83f, 0.85f);
 
-        static void CreateScene(PaintSettings settings, Props p, GameObject playerPrefab, GameObject hudPrefab)
+        static void CreateScene(PaintSettings settings, Props p, GameObject playerPrefab, GameObject hudPrefab, GameObject shopPrefab, InputActionAsset actions)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -652,6 +746,9 @@ namespace AWWC.Painting.Editor
             Instance(p.bucket, null, new Vector3(-5.6f, 0.15f, 38f), 0f).name = "PaintBucket_Refill_B";
             Instance(p.bucket, null, new Vector3(5.6f, 0.15f, 68f), 0f).name = "PaintBucket_Refill_C";
 
+            // The upgrade shop, parked on the street.
+            Instance(p.shopTruck, null, new Vector3(2.75f, 0f, 24f), 0f).name = "PaintsAndCo_Truck";
+
             // The gate to the next area opens when the street comes alive.
             var gate = Instance(p.barrier, null, new Vector3(0f, 0f, 80.5f), 0f);
             gate.name = "Gate_ToTheVillage";
@@ -663,7 +760,19 @@ namespace AWWC.Painting.Editor
             hud.area = area;
             hud.painter = player.GetComponent<PainterController>();
             hud.tank = player.GetComponent<PaintTank>();
+            hud.wallet = player.GetComponent<Wallet>();
+            hud.upgrades = player.GetComponent<PlayerUpgrades>();
             EditorUtility.SetDirty(hud);
+
+            var shop = Instance(shopPrefab, null, Vector3.zero, 0f).GetComponent<ShopUI>();
+            shop.upgrades = hud.upgrades;
+            shop.wallet = hud.wallet;
+            shop.actions = actions;
+            EditorUtility.SetDirty(shop);
+
+            var events = new GameObject("EventSystem");
+            events.AddComponent<UnityEngine.EventSystems.EventSystem>();
+            events.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>().AssignDefaultActions();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };

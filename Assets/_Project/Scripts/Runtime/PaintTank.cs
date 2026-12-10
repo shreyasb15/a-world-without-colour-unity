@@ -33,6 +33,17 @@ namespace AWWC.Painting
             if (Current <= 0f) Emptied?.Invoke();
         }
 
+        /// <summary>Changes the tank size. A bigger tank comes with the extra paint already in it.</summary>
+        public void SetCapacity(float newCapacity)
+        {
+            newCapacity = Mathf.Max(1f, newCapacity);
+            if (Mathf.Approximately(newCapacity, capacity)) return;
+            float extra = newCapacity - capacity;
+            capacity = newCapacity;
+            Current = Mathf.Clamp(Current + Mathf.Max(0f, extra), 0f, capacity);
+            Changed?.Invoke();
+        }
+
         public void RefillFull()
         {
             Current = capacity;

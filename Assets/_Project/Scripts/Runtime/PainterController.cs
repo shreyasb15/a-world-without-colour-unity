@@ -6,7 +6,7 @@ namespace AWWC.Painting
 {
     /// <summary>
     /// The player's painting hands: aims from the camera, stamps paint onto whatever is in
-    /// reach, switches tools, uses up the tank and refills at refill stations.
+    /// reach, switches tools, uses up the tank and interacts with buckets and the shop.
     /// </summary>
     public class PainterController : MonoBehaviour
     {
@@ -14,6 +14,8 @@ namespace AWWC.Painting
         public Camera viewCamera;
         public PaintTank tank;
         public FirstPersonController mover;
+        [Tooltip("Optional: locks tools until bought, and scales reach and stroke width.")]
+        public PlayerUpgrades upgrades;
 
         [Tooltip("Tools in hotbar order. Each one is a model under the camera with its tool data.")]
         public ToolViewModel[] tools;
@@ -22,16 +24,19 @@ namespace AWWC.Painting
         [Tooltip("Layers that can be painted and that block the paint ray.")]
         public LayerMask paintLayers = ~0;
 
-        [Tooltip("How far away refill stations can be used from (m).")]
+        [Tooltip("How far away buckets and the shop can be used from (m).")]
         public float interactReach = 3.5f;
+
+        [Tooltip("Clicks within this many seconds of taking control (closing a menu) don't paint.")]
+        public float clickGuardSeconds = 0.15f;
 
         public int CurrentToolIndex { get; private set; } = -1;
         public PaintToolDefinition CurrentTool => tools != null && CurrentToolIndex >= 0 ? tools[CurrentToolIndex].tool : null;
         public bool IsPainting { get; private set; }
         /// <summary>True when the aim is on something paintable within reach.</summary>
         public bool HasPaintTarget { get; private set; }
-        /// <summary>The refill station currently under the crosshair, if any.</summary>
-        public RefillStation LookedAtStation { get; private set; }
+        /// <summary>The bucket, shop or other interactable under the crosshair, if any.</summary>
+        public Interactable LookedAt { get; private set; }
         /// <summary>True colour of the paintable object under the crosshair.</summary>
         public Color TargetColour { get; private set; } = Color.white;
         /// <summary>The colour of the paint on the tool: the last thing painted.</summary>
@@ -42,6 +47,8 @@ namespace AWWC.Painting
 
         /// <summary>Raised when the player switches tool (not for the starting tool).</summary>
         public event System.Action<int> ToolChanged;
+        /// <summary>Raised when the player tries to pick a tool they haven't bought yet.</summary>
+        public event System.Action<int> LockedToolRequested;
 
         InputAction paint, interact, tool1, tool2, tool3, toolScroll;
         readonly Collider[] overlapBuffer = new Collider[32];
@@ -50,6 +57,11 @@ namespace AWWC.Painting
         bool hasLastPoint;
         float strokeSeed;
         float lastPaintTime = -999f;
+
+        float ReachScale => upgrades != null ? upgrades.ReachMultiplier : 1f;
+        float WidthScale => upgrades != null ? upgrades.FootprintMultiplier : 1f;
+        /// <summary>The current tool's reach including upgrades (m).</summary>
+        public float CurrentReach => CurrentTool != null ? CurrentTool.reach * ReachScale : 0f;
 
         void Awake()
         {
@@ -77,7 +89,8 @@ namespace AWWC.Painting
 
             UpdateInteraction(inControl);
 
-            bool wantsPaint = inControl && paint.IsPressed() && (tank == null || !tank.IsEmpty);
+            bool guard = Time.unscaledTime - FirstPersonController.CapturedAt < clickGuardSeconds;
+            bool wantsPaint = inControl && !guard && paint.IsPressed() && (tank == null || !tank.IsEmpty);
             Ray ray = viewCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
             HasPaintTarget = FindPaintTarget(ray, out var aimHit);
             if (HasPaintTarget) TargetColour = aimHit.collider.GetComponentInParent<PaintableSurface>().TrueColour;
@@ -95,11 +108,32 @@ namespace AWWC.Painting
             if (tool2.WasPressedThisFrame()) SelectTool(1);
             if (tool3.WasPressedThisFrame()) SelectTool(2);
             float scroll = toolScroll.ReadValue<float>();
-            if (scroll > 0.1f) SelectTool((CurrentToolIndex + tools.Length - 1) % tools.Length);
-            else if (scroll < -0.1f) SelectTool((CurrentToolIndex + 1) % tools.Length);
+            if (scroll > 0.1f) CycleTool(-1);
+            else if (scroll < -0.1f) CycleTool(1);
         }
 
-        public void SelectTool(int index) => SetTool(index, notify: true);
+        void CycleTool(int direction)
+        {
+            for (int step = 1; step < tools.Length; step++)
+            {
+                int i = ((CurrentToolIndex + direction * step) % tools.Length + tools.Length) % tools.Length;
+                if (IsToolUnlocked(i)) { SelectTool(i); return; }
+            }
+        }
+
+        public bool IsToolUnlocked(int index) => upgrades == null || upgrades.IsToolUnlocked(index);
+
+        /// <summary>Switches to a tool if it's unlocked; otherwise raises <see cref="LockedToolRequested"/>.</summary>
+        public void SelectTool(int index)
+        {
+            if (tools == null || index < 0 || index >= tools.Length) return;
+            if (!IsToolUnlocked(index))
+            {
+                LockedToolRequested?.Invoke(index);
+                return;
+            }
+            SetTool(index, notify: true);
+        }
 
         void SetTool(int index, bool notify)
         {
@@ -114,20 +148,20 @@ namespace AWWC.Painting
 
         void UpdateInteraction(bool inControl)
         {
-            LookedAtStation = null;
+            LookedAt = null;
             Ray ray = viewCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
             if (Physics.Raycast(ray, out var hit, interactReach, ~0, QueryTriggerInteraction.Collide))
-                LookedAtStation = hit.collider.GetComponentInParent<RefillStation>();
+                LookedAt = hit.collider.GetComponentInParent<Interactable>();
 
-            if (inControl && LookedAtStation != null && interact.WasPressedThisFrame())
-                LookedAtStation.Refill(tank);
+            if (inControl && LookedAt != null && interact.WasPressedThisFrame())
+                LookedAt.Interact(this);
         }
 
         bool FindPaintTarget(Ray ray, out RaycastHit hit)
         {
             var tool = CurrentTool;
             if (tool == null) { hit = default; return false; }
-            return Physics.Raycast(ray, out hit, tool.reach, paintLayers, QueryTriggerInteraction.Ignore)
+            return Physics.Raycast(ray, out hit, tool.reach * ReachScale, paintLayers, QueryTriggerInteraction.Ignore)
                    && hit.collider.GetComponentInParent<PaintableSurface>() != null;
         }
 
@@ -151,13 +185,14 @@ namespace AWWC.Painting
             if (axis.sqrMagnitude < 1e-4f) axis = Vector3.ProjectOnPlane(viewCamera.transform.up, hit.normal);
             axis.Normalize();
 
+            float width = WidthScale;
             var stroke = new PaintStroke
             {
                 from = from,
                 to = point,
                 axis = axis,
-                halfWidth = tool.halfWidth,
-                radius = tool.radius,
+                halfWidth = tool.halfWidth * width,
+                radius = tool.radius * width,
                 softness = tool.edgeSoftness,
                 noiseAmount = tool.edgeNoise,
                 noiseFrequency = tool.edgeNoiseFrequency,
@@ -169,7 +204,7 @@ namespace AWWC.Painting
             stampTargets.Clear();
             var primary = hit.collider.GetComponentInParent<PaintableSurface>();
             if (primary != null) stampTargets.Add(primary);
-            float influence = tool.InfluenceRadius + Vector3.Distance(from, point) * 0.5f;
+            float influence = tool.InfluenceRadius * width + Vector3.Distance(from, point) * 0.5f;
             Vector3 centre = (from + point) * 0.5f;
             int count = Physics.OverlapSphereNonAlloc(centre, influence, overlapBuffer, paintLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)

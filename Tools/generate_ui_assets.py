@@ -120,6 +120,62 @@ def draw_drop(d, s):
     d.polygon([(cx, s * 0.06), (cx + s * 0.27, s * 0.55), (cx - s * 0.27, s * 0.55)], fill=WHITE)
 
 
+def draw_coin(d, s):
+    d.ellipse([s * 0.06, s * 0.06, s * 0.94, s * 0.94], fill=WHITE)
+    t = s * 0.13
+    d.ellipse([t, t, s - t, s - t], fill=(255, 255, 255, 0))
+    d.ellipse([t + s * 0.04, t + s * 0.04, s - t - s * 0.04, s - t - s * 0.04], fill=(255, 255, 255, 150))
+    # a little paint-drop emboss in the middle
+    cx = s / 2
+    d.ellipse([cx - s * 0.13, s * 0.44, cx + s * 0.13, s * 0.70], fill=WHITE)
+    d.polygon([(cx, s * 0.26), (cx + s * 0.12, s * 0.52), (cx - s * 0.12, s * 0.52)], fill=WHITE)
+
+
+def draw_lock(d, s):
+    cx = s / 2
+    w = s * 0.09
+    d.rounded_rectangle([cx - s * 0.24, s * 0.12, cx + s * 0.24, s * 0.62], s * 0.24, fill=WHITE)
+    d.rounded_rectangle([cx - s * 0.24 + w, s * 0.12 + w, cx + s * 0.24 - w, s * 0.62], s * 0.15, fill=(255, 255, 255, 0))
+    d.rounded_rectangle([s * 0.16, s * 0.44, s * 0.84, s * 0.92], s * 0.08, fill=WHITE)
+    d.ellipse([cx - s * 0.06, s * 0.58, cx + s * 0.06, s * 0.70], fill=(255, 255, 255, 0))
+    d.rectangle([cx - s * 0.025, s * 0.66, cx + s * 0.025, s * 0.78], fill=(255, 255, 255, 0))
+
+
+def draw_bucket(d, s):
+    d.polygon([(s * 0.18, s * 0.30), (s * 0.82, s * 0.30), (s * 0.74, s * 0.92), (s * 0.26, s * 0.92)], fill=WHITE)
+    d.rounded_rectangle([s * 0.12, s * 0.24, s * 0.88, s * 0.36], s * 0.05, fill=WHITE)
+    d.arc([s * 0.22, s * 0.02, s * 0.78, s * 0.58], 200, 340, fill=WHITE, width=int(s * 0.05))
+    d.rectangle([s * 0.24, s * 0.50, s * 0.76, s * 0.58], fill=(255, 255, 255, 0))
+
+
+def draw_reach(d, s):
+    w = s * 0.09
+    d.rectangle([s * 0.12, s / 2 - w / 2, s * 0.70, s / 2 + w / 2], fill=WHITE)
+    d.polygon([(s * 0.62, s * 0.26), (s * 0.92, s / 2), (s * 0.62, s * 0.74)], fill=WHITE)
+    d.rectangle([s * 0.08, s * 0.28, s * 0.14, s * 0.72], fill=WHITE)
+
+
+def draw_width(d, s):
+    w = s * 0.08
+    d.rectangle([s * 0.22, s / 2 - w / 2, s * 0.78, s / 2 + w / 2], fill=WHITE)
+    d.polygon([(s * 0.30, s * 0.30), (s * 0.06, s / 2), (s * 0.30, s * 0.70)], fill=WHITE)
+    d.polygon([(s * 0.70, s * 0.30), (s * 0.94, s / 2), (s * 0.70, s * 0.70)], fill=WHITE)
+    d.rounded_rectangle([s * 0.36, s * 0.14, s * 0.64, s * 0.30], s * 0.06, fill=WHITE)
+    d.rounded_rectangle([s * 0.36, s * 0.70, s * 0.64, s * 0.86], s * 0.06, fill=WHITE)
+
+
+def draw_coins_stack(d, s):
+    for i, y in enumerate([0.62, 0.46, 0.30]):
+        d.ellipse([s * 0.16, s * y, s * 0.84, s * (y + 0.22)], fill=WHITE)
+        d.ellipse([s * 0.16, s * (y - 0.05), s * 0.84, s * (y + 0.17)], fill=(255, 255, 255, 0) if i < 2 else WHITE)
+        d.ellipse([s * 0.16, s * (y - 0.06), s * 0.84, s * (y + 0.16)], fill=WHITE)
+    d.ellipse([s * 0.30, s * 0.22, s * 0.70, s * 0.36], fill=(255, 255, 255, 0))
+
+
+def draw_bolt(d, s):
+    d.polygon([(s * 0.58, s * 0.04), (s * 0.20, s * 0.56), (s * 0.46, s * 0.56), (s * 0.38, s * 0.96), (s * 0.80, s * 0.40), (s * 0.54, s * 0.40)], fill=WHITE)
+
+
 def icon(draw_fn, size, name):
     img = canvas(size)
     draw_fn(ImageDraw.Draw(img), size * SS)
@@ -296,6 +352,29 @@ def empty():
     write_wav("sfx_empty.wav", lowpass(out, 1800))
 
 
+def purchase():
+    """Two bright coin dings."""
+    n = int(RATE * 0.6)
+    out = [0.0] * n
+    for start, f in ((0.0, 1568.0), (0.08, 2093.0)):
+        s0 = int(RATE * start)
+        for i in range(n - s0):
+            t = i / RATE
+            out[s0 + i] += (math.sin(t * f * math.tau) + 0.4 * math.sin(t * f * 2.76 * math.tau) * math.exp(-t * 20)) * math.exp(-t * 9)
+    write_wav("sfx_purchase.wav", out)
+
+
+def denied():
+    """A soft low double-buzz for 'can't do that'."""
+    n = int(RATE * 0.3)
+    out = []
+    for i in range(n):
+        t = i / RATE
+        gate = 1.0 if (t < 0.11 or 0.15 < t < 0.26) else 0.0
+        out.append(gate * (math.sin(t * 180 * math.tau) + 0.5 * math.sin(t * 360 * math.tau)) * math.exp(-t * 6))
+    write_wav("sfx_denied.wav", lowpass(out, 1200))
+
+
 def main():
     rounded(64, 16, "ui_rounded_16.png")
     rounded(128, 40, "ui_rounded_40.png")
@@ -306,6 +385,13 @@ def main():
     rotated_icon(draw_roller, 128, -30, "icon_roller.png")
     rotated_icon(draw_wide_roller, 128, -30, "icon_wide_roller.png")
     icon(draw_drop, 128, "icon_paint_drop.png")
+    icon(draw_coin, 128, "icon_coin.png")
+    icon(draw_lock, 128, "icon_lock.png")
+    icon(draw_bucket, 128, "icon_tank.png")
+    icon(draw_reach, 128, "icon_reach.png")
+    icon(draw_width, 128, "icon_width.png")
+    icon(draw_coins_stack, 128, "icon_coins.png")
+    icon(draw_bolt, 128, "icon_speed.png")
 
     os.makedirs(FX, exist_ok=True)
     splat(128, "fx_splat.png", 11)
@@ -318,6 +404,8 @@ def main():
     object_done()
     area_complete()
     empty()
+    purchase()
+    denied()
     print("UI sprites, FX textures and sounds written to", os.path.normpath(ROOT))
 
 

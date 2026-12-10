@@ -2,13 +2,15 @@ using UnityEngine;
 
 namespace AWWC.Painting
 {
-    /// <summary>Something the player can look at and press Interact on to refill their paint tank.</summary>
-    public class RefillStation : MonoBehaviour
+    /// <summary>A paint bucket: Interact fills the player's tank.</summary>
+    public class RefillStation : Interactable
     {
-        public string prompt = "Refill paint";
-
         [Tooltip("Plays when the player refills here (optional).")]
         public AudioSource refillSound;
+
+        void Reset() => prompt = "Refill paint";
+
+        public override void Interact(PainterController painter) => Refill(painter.tank);
 
         public void Refill(PaintTank tank)
         {

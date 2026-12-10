@@ -21,12 +21,26 @@ namespace AWWC.Painting
             public Image background;
             public Image icon;
             public Text keyLabel;
+            public Image lockIcon;
         }
+
+        [Tooltip("Whole-HUD fade: hidden while a menu such as the shop is open.")]
+        public CanvasGroup rootGroup;
 
         [Header("Sources")]
         public PaintArea area;
         public PainterController painter;
         public PaintTank tank;
+        public Wallet wallet;
+        public PlayerUpgrades upgrades;
+
+        [Header("Coins")]
+        public Text coinsText;
+        public RectTransform coinsIcon;
+        public CanvasGroup coinGainGroup;
+        public Text coinGainText;
+        [Tooltip("Coin gains within this window are added up into one '+N' popup.")]
+        public float coinGainWindow = 0.6f;
 
         [Header("Area Card")]
         public Text areaNameText;
@@ -86,8 +100,6 @@ namespace AWWC.Painting
 
         [Header("First-time Hints")]
         public bool showHints = true;
-        [Tooltip("Seconds after the first strokes before suggesting the roller.")]
-        public float rollerHintDelay = 3f;
         public float hintMaxSeconds = 9f;
 
         float displayedArea;
@@ -98,21 +110,54 @@ namespace AWWC.Painting
         float toolNameTimer;
         float[] slotScales;
 
-        enum Hint { Paint, Roller, Refill, Done }
+        enum Hint { Paint, Roller, Refill, Shop, Done }
         Hint hint = Hint.Paint;
         float hintTimer;
-        bool refillHintGiven;
+        bool refillHintGiven, shopHintGiven, rollerHintGiven;
+
+        float shownCoins;
+        float coinPop;
+        int pendingGain;
+        float gainTimer;
+        string lockedMessage;
+        float lockedTimer;
 
         void OnEnable()
         {
-            if (painter != null) painter.ToolChanged += OnToolChanged;
+            if (painter != null)
+            {
+                painter.ToolChanged += OnToolChanged;
+                painter.LockedToolRequested += OnLockedTool;
+            }
             if (tank != null) tank.Refilled += OnRefilled;
+            if (wallet != null) wallet.Changed += OnCoinsChanged;
         }
 
         void OnDisable()
         {
-            if (painter != null) painter.ToolChanged -= OnToolChanged;
+            if (painter != null)
+            {
+                painter.ToolChanged -= OnToolChanged;
+                painter.LockedToolRequested -= OnLockedTool;
+            }
             if (tank != null) tank.Refilled -= OnRefilled;
+            if (wallet != null) wallet.Changed -= OnCoinsChanged;
+        }
+
+        void OnCoinsChanged(int delta)
+        {
+            if (delta <= 0) return;
+            pendingGain += delta;
+            gainTimer = coinGainWindow;
+            coinPop = 1f;
+        }
+
+        void OnLockedTool(int index)
+        {
+            var unlock = upgrades != null ? upgrades.UnlockFor(index) : null;
+            string name = unlock != null ? unlock.displayName : painter.tools[index].tool.displayName;
+            lockedMessage = $"Buy the {name} at the Paints & Co. truck";
+            lockedTimer = 2.5f;
         }
 
         void Start()
@@ -124,6 +169,8 @@ namespace AWWC.Painting
             SetAlpha(objectsLeftGroup, 0f);
             SetAlpha(lowPaintGroup, 0f);
             SetAlpha(promptGroup, 0f);
+            SetAlpha(coinGainGroup, 0f);
+            if (wallet != null) shownCoins = wallet.Coins;
 
             if (area != null)
             {
@@ -151,7 +198,35 @@ namespace AWWC.Painting
             UpdateCrosshair(dt);
             UpdatePrompt(dt);
             UpdateBanner(dt);
-            Fade(pauseGroup, FirstPersonController.CursorCaptured ? 0f : 1f, dt, 10f);
+            UpdateCoins(dt);
+            bool paused = !FirstPersonController.CursorCaptured && !FirstPersonController.MenuOpen;
+            Fade(pauseGroup, paused ? 1f : 0f, dt, 10f);
+            Fade(rootGroup, FirstPersonController.MenuOpen ? 0f : 1f, dt, 8f);
+        }
+
+        // ------------------------------------------------------------------ coins
+
+        void UpdateCoins(float dt)
+        {
+            if (wallet == null) return;
+            shownCoins = Mathf.Lerp(shownCoins, wallet.Coins, 1f - Mathf.Exp(-10f * dt));
+            if (Mathf.Abs(shownCoins - wallet.Coins) < 0.5f) shownCoins = wallet.Coins;
+            if (coinsText != null) coinsText.text = Mathf.RoundToInt(shownCoins).ToString("N0");
+
+            coinPop = Mathf.MoveTowards(coinPop, 0f, dt * 5f);
+            if (coinsIcon != null) coinsIcon.localScale = Vector3.one * (1f + 0.25f * Ease(coinPop));
+
+            if (gainTimer > 0f)
+            {
+                gainTimer -= dt;
+                if (coinGainText != null) coinGainText.text = $"+{pendingGain:N0}";
+                Fade(coinGainGroup, 1f, dt, 12f);
+            }
+            else
+            {
+                Fade(coinGainGroup, 0f, dt, 3f);
+                if (coinGainGroup == null || coinGainGroup.alpha <= 0f) pendingGain = 0;
+            }
         }
 
         // ------------------------------------------------------------------ area
@@ -229,11 +304,15 @@ namespace AWWC.Painting
                 if (slot.root != null) slot.root.gameObject.SetActive(exists);
                 if (!exists) continue;
                 bool selected = i == painter.CurrentToolIndex;
+                bool locked = !painter.IsToolUnlocked(i);
                 slotScales[i] = Mathf.Lerp(slotScales[i], selected ? selectedSlotScale : 1f, 1f - Mathf.Exp(-14f * dt));
                 if (slot.root != null) slot.root.localScale = Vector3.one * slotScales[i];
                 if (slot.background != null) slot.background.color = Color.Lerp(slot.background.color, selected ? slotSelectedColour : slotColour, 1f - Mathf.Exp(-14f * dt));
-                if (slot.icon != null) slot.icon.color = selected ? iconSelectedColour : iconColour;
-                if (slot.keyLabel != null) slot.keyLabel.color = selected ? iconSelectedColour : iconColour;
+                Color ink = selected ? iconSelectedColour : iconColour;
+                if (locked) ink.a = 0.28f;
+                if (slot.icon != null) slot.icon.color = ink;
+                if (slot.keyLabel != null) slot.keyLabel.color = ink;
+                if (slot.lockIcon != null) slot.lockIcon.gameObject.SetActive(locked);
             }
             toolNameTimer -= dt;
             Fade(toolNameGroup, toolNameTimer > 0f ? 1f : 0f, dt, 8f);
@@ -266,11 +345,20 @@ namespace AWWC.Painting
         void UpdatePrompt(float dt)
         {
             string key = null, label = null;
+            lockedTimer -= dt;
 
-            if (painter != null && painter.LookedAtStation != null)
+            if (FirstPersonController.MenuOpen)
+            {
+                // Nothing: the shop is open.
+            }
+            else if (painter != null && painter.LookedAt != null)
             {
                 key = "E";
-                label = painter.LookedAtStation.prompt;
+                label = painter.LookedAt.prompt;
+            }
+            else if (lockedTimer > 0f)
+            {
+                label = lockedMessage;
             }
             else if (tank != null && tank.IsEmpty)
             {
@@ -300,23 +388,48 @@ namespace AWWC.Painting
         {
             if (area == null || painter == null) return (null, null);
 
-            if (!refillHintGiven && tank != null && !tank.infinite && tank.Fraction < 0.35f && hint != Hint.Refill)
+            // Hints that can interrupt, in priority order. Each is shown once.
+            if (hint != Hint.Paint)
             {
-                refillHintGiven = true;
-                hint = Hint.Refill;
-                hintTimer = 0f;
+                if (!refillHintGiven && tank != null && !tank.infinite && tank.Fraction < 0.35f)
+                {
+                    refillHintGiven = true;
+                    hint = Hint.Refill;
+                    hintTimer = 0f;
+                }
+                else if (!shopHintGiven && hint == Hint.Done && upgrades != null && wallet != null)
+                {
+                    var next = upgrades.CheapestAvailable();
+                    if (next != null && wallet.CanAfford(next.CostOfNext(upgrades.LevelOf(next))))
+                    {
+                        shopHintGiven = true;
+                        hint = Hint.Shop;
+                        hintTimer = 0f;
+                    }
+                }
+                else if (!rollerHintGiven && hint == Hint.Done && painter.IsToolUnlocked(1) && painter.CurrentToolIndex == 0)
+                {
+                    rollerHintGiven = true;
+                    hint = Hint.Roller;
+                    hintTimer = 0f;
+                }
             }
 
             switch (hint)
             {
                 case Hint.Paint:
-                    if (area.PaintedArea > 1.5f) { hint = Hint.Roller; hintTimer = 0f; return (null, null); }
-                    return ("Hold LMB", "to paint");
+                    if (area.PaintedArea > 1.5f) { hint = Hint.Done; return (null, null); }
+                    return ("LMB", "Hold to paint");
 
                 case Hint.Roller:
                     hintTimer += dt;
-                    if (painter.CurrentToolIndex != 0 || hintTimer > rollerHintDelay + hintMaxSeconds) { hint = Hint.Done; return (null, null); }
-                    return hintTimer < rollerHintDelay ? (null, null) : ("2", "Roller: big walls and floors, fast");
+                    if (painter.CurrentToolIndex != 0 || hintTimer > hintMaxSeconds) { hint = Hint.Done; return (null, null); }
+                    return ("2", "Switch to the roller for big surfaces");
+
+                case Hint.Shop:
+                    hintTimer += dt;
+                    if (hintTimer > hintMaxSeconds) { hint = Hint.Done; return (null, null); }
+                    return (null, "You can afford an upgrade! Visit the Paints & Co. truck");
 
                 case Hint.Refill:
                     hintTimer += dt;
