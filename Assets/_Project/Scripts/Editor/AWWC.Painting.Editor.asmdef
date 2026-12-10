@@ -1,0 +1,16 @@
+{
+    "name": "AWWC.Painting.Editor",
+    "rootNamespace": "AWWC.Painting.Editor",
+    "references": [
+        "AWWC.Painting",
+        "Unity.InputSystem",
+        "UnityEngine.UI",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "autoReferenced": true,
+    "noEngineReferences": false
+}

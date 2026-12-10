@@ -1,0 +1,13 @@
+{
+    "name": "AWWC.Painting",
+    "rootNamespace": "AWWC.Painting",
+    "references": [
+        "Unity.InputSystem",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "autoReferenced": true,
+    "noEngineReferences": false
+}

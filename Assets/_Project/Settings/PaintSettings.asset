@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e467c4842b08419483fdd7f96f9d936, type: 3}
+  m_Name: PaintSettings
+  m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintSettings
+  stampShader: {fileID: 4800000, guid: bccb02492218349e6b2e9cf95be85e69, type: 3}
+  texelsPerMeter: 40
+  minResolution: 64
+  maxResolution: 2048
+  coverageSampleSize: 32
+  coverageInterval: 0.12
