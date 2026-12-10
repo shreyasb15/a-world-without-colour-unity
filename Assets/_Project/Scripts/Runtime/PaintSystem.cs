@@ -81,6 +81,7 @@ namespace AWWC.Painting
             cmd.SetGlobalVector(StampShapeId, new Vector4(s.radius, s.softness, s.noiseAmount, s.noiseFrequency));
             cmd.SetGlobalVector(StampFacingId, new Vector4(s.towardsPainter.x, s.towardsPainter.y, s.towardsPainter.z, s.seed));
             DrawUnwrapped(surface, surface.Mask, StampPass);
+            surface.HasPaint = true;
             MarkDirty(surface);
         }
 
@@ -89,6 +90,7 @@ namespace AWWC.Painting
         {
             if (!IsReady || surface == null || !surface.IsInitialised) return;
             DrawUnwrapped(surface, surface.Mask, FillPass);
+            surface.HasPaint = true;
             MarkDirty(surface);
         }
 
@@ -99,6 +101,7 @@ namespace AWWC.Painting
             cmd.SetRenderTarget(surface.Mask);
             cmd.ClearRenderTarget(false, true, Color.clear);
             hasQueuedWork = true;
+            surface.HasPaint = false;
             MarkDirty(surface);
         }
 
@@ -139,6 +142,12 @@ namespace AWWC.Painting
                 cmd.DrawMesh(mesh, matrix, stampMaterial, i, pass);
             hasQueuedWork = true;
         }
+
+        /// <summary>Re-measures a surface's coverage from its mask (soon, asynchronously).</summary>
+        public void RequestMeasure(PaintableSurface surface) => MarkDirty(surface);
+
+        /// <summary>Runs any queued paint commands now (e.g. before reading masks back).</summary>
+        public void FlushNow() => Flush();
 
         // Surfaces stay in the set until a measurement starts, so paint added while a
         // measurement is in flight is picked up by the next one.

@@ -82,7 +82,8 @@ namespace AWWC.Painting.Editor
             scaler.matchWidthOrHeight = 0.5f;
             var hud = root.AddComponent<PaintHUD>();
             hud.rootGroup = root.AddComponent<CanvasGroup>();
-            hud.rootGroup.blocksRaycasts = false;
+            hud.rootGroup.blocksRaycasts = true; // only the pause card's button is clickable
+            root.AddComponent<GraphicRaycaster>();
             var t = root.transform;
 
             BuildAreaCard(t, hud);
@@ -91,6 +92,7 @@ namespace AWWC.Painting.Editor
             BuildBottom(t, hud);
             BuildBanner(t, hud);
             BuildPause(t, hud);
+            BuildSavedToast(t, hud);
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
             Object.DestroyImmediate(root);
@@ -276,7 +278,7 @@ namespace AWWC.Painting.Editor
             dim.color = new Color(0.06f, 0.07f, 0.11f, 0.5f);
             dim.raycastTarget = false;
 
-            var card = Rect(root, "Card", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(560f, 470f));
+            var card = Rect(root, "Card", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(560f, 580f));
             Rounded(card, new Color(0.11f, 0.13f, 0.2f, 0.9f), 32f, rounded40);
             Txt(card, "Title", "Paused", 52, semiBold, TextMain, TextAnchor.MiddleCenter, new Vector2(0f, -52f), new Vector2(500f, 64f), top: true);
             Txt(card, "Resume", "Click to keep painting", 24, semiBold, Accent, TextAnchor.MiddleCenter, new Vector2(0f, -100f), new Vector2(500f, 32f), top: true);
@@ -294,6 +296,28 @@ namespace AWWC.Painting.Editor
                 Txt(badge, "Key", rows[i].key, 19, semiBold, TextMain, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(110f, 34f), shadow: false);
                 Txt(card, $"Action_{i}", rows[i].action, 20, regular, TextSoft, TextAnchor.MiddleLeft, new Vector2(95f, y), new Vector2(300f, 34f), top: true, shadow: false);
             }
+
+            hud.pauseSaveText = Txt(card, "SaveStatus", "Progress saves automatically", 18, regular, TextSoft, TextAnchor.MiddleCenter, new Vector2(0f, -462f), new Vector2(500f, 26f), top: true, shadow: false);
+            var button = Rect(card, "StartOver", new Vector2(0.5f, 1f), new Vector2(0f, -520f), new Vector2(340f, 50f));
+            var buttonBg = Rounded(button, new Color(1f, 0.42f, 0.38f, 0.22f), 14f);
+            buttonBg.raycastTarget = true;
+            hud.startOverButton = button.gameObject.AddComponent<Button>();
+            hud.startOverButton.targetGraphic = buttonBg;
+            hud.startOverLabel = Txt(button, "Label", "Start over", 21, semiBold, new Color(1f, 0.72f, 0.68f), TextAnchor.MiddleCenter, Vector2.zero, new Vector2(340f, 50f), shadow: false);
+        }
+
+        static void BuildSavedToast(Transform parent, PaintHUD hud)
+        {
+            var toast = Rect(parent, "SavedToast", new Vector2(1f, 0f), new Vector2(-28f, 30f), new Vector2(210f, 44f), new Vector2(1f, 0f));
+            Rounded(toast, PanelSoft, 22f);
+            hud.savedToastGroup = toast.gameObject.AddComponent<CanvasGroup>();
+            hud.savedToastGroup.blocksRaycasts = false;
+            var dot = Rect(toast, "Dot", new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(12f, 12f));
+            var dotImg = dot.gameObject.AddComponent<Image>();
+            dotImg.sprite = circle;
+            dotImg.color = new Color(0.43f, 0.9f, 0.72f);
+            dotImg.raycastTarget = false;
+            Txt(toast, "Label", "Progress saved", 20, semiBold, TextMain, TextAnchor.MiddleLeft, new Vector2(18f, 0f), new Vector2(160f, 30f), shadow: false);
         }
 
         // ------------------------------------------------------------------ helpers

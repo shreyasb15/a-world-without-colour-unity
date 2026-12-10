@@ -44,6 +44,13 @@ namespace AWWC.Painting
             Changed?.Invoke();
         }
 
+        /// <summary>Sets the paint level from a save (no refill or empty events).</summary>
+        public void Restore(float current)
+        {
+            Current = Mathf.Clamp(current, 0f, capacity);
+            Changed?.Invoke();
+        }
+
         public void RefillFull()
         {
             Current = capacity;

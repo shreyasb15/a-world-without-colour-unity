@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
@@ -15,6 +16,145 @@ namespace AWWC.Painting.Tests
     public class PaintingPlayModeTests
     {
         const string SceneName = "PaintingPrototype";
+        string saveDir;
+
+        // Every test saves into its own empty temp folder, so nothing loads a stale save.
+        [SetUp]
+        public void UseTempSaveFolder()
+        {
+            saveDir = Path.Combine(Path.GetTempPath(), "awwc-tests-" + System.Guid.NewGuid().ToString("N"));
+            SaveSystem.DirectoryOverride = saveDir;
+        }
+
+        [TearDown]
+        public void RemoveTempSaveFolder()
+        {
+            SaveSystem.DirectoryOverride = null;
+            FirstPersonController.MenuOpen = false;
+            try { if (Directory.Exists(saveDir)) Directory.Delete(saveDir, true); } catch (IOException) { }
+        }
+
+        static byte[] ReadMask(PaintableSurface surface)
+        {
+            PaintSystem.Instance.FlushNow();
+            var request = AsyncGPUReadback.Request(surface.Mask, 0, TextureFormat.R8);
+            request.WaitForCompletion();
+            return request.GetData<byte>().ToArray();
+        }
+
+        static PaintableSurface FirstRoad() =>
+            PaintableSurface.All.First(s => s.name == "Road" && s.transform.parent.name == "StreetSegment_0");
+
+        [UnityTest]
+        public IEnumerator SaveAndLoad_RestoresPaintAndProgress()
+        {
+            yield return LoadScene();
+            var save = SaveSystem.Instance;
+            Assert.That(save, Is.Not.Null);
+            Assert.That(save.LoadedFromSave, Is.False);
+            var painter = Object.FindAnyObjectByType<PainterController>();
+            var upgrades = painter.upgrades;
+            var wallet = Object.FindAnyObjectByType<Wallet>();
+            var mover = Object.FindAnyObjectByType<FirstPersonController>();
+            var tankUpgrade = upgrades.catalogue.First(u => u.kind == UpgradeKind.TankCapacity);
+
+            upgrades.SetLevel(upgrades.UnlockFor(1), 1);
+            painter.SelectTool(1);
+            for (int i = 0; i < 60; i++)
+            {
+                painter.TryPaint(new Ray(new Vector3(1.5f, 2.2f, 5f + i * 0.12f), (Vector3.down + Vector3.forward * 0.25f).normalized));
+                yield return null;
+            }
+            yield return new WaitForSecondsRealtime(0.6f);
+            wallet.Add(150f);
+            Assert.That(upgrades.Purchase(tankUpgrade), Is.EqualTo(PurchaseResult.Bought));
+            painter.tank.Consume(7f);
+            mover.Teleport(new Vector3(0.5f, 0.05f, 12f), 30f, 10f);
+            yield return null;
+
+            var road = FirstRoad();
+            byte[] maskBefore = ReadMask(road);
+            float coverageBefore = road.Coverage;
+            float coinsBefore = wallet.Balance;
+            float tankBefore = painter.tank.Current;
+            Vector3 positionBefore = mover.transform.position;
+            Assert.That(coverageBefore, Is.GreaterThan(0.01f));
+
+            save.SaveBlocking();
+            Assert.That(save.HasSave);
+            Assert.That(File.Exists(Path.Combine(saveDir, SceneName + "_slot1", "paint.bin")));
+
+            // Reload the scene: it should come back exactly as it was.
+            yield return LoadScene();
+            save = SaveSystem.Instance;
+            painter = Object.FindAnyObjectByType<PainterController>();
+            wallet = Object.FindAnyObjectByType<Wallet>();
+            mover = Object.FindAnyObjectByType<FirstPersonController>();
+            road = FirstRoad();
+            Assert.That(save.LoadedFromSave);
+            Assert.That(road.Coverage, Is.EqualTo(coverageBefore).Within(1e-4f));
+            Assert.That(wallet.Balance, Is.EqualTo(coinsBefore).Within(1e-3f), "loading must not pay coins again");
+            Assert.That(painter.upgrades.LevelOf(painter.upgrades.UnlockFor(1)), Is.EqualTo(1));
+            Assert.That(painter.upgrades.LevelOf(tankUpgrade), Is.EqualTo(1));
+            Assert.That(painter.tank.capacity, Is.EqualTo(tankUpgrade.values[1]));
+            Assert.That(painter.tank.Current, Is.EqualTo(tankBefore).Within(1e-3f));
+            Assert.That(painter.CurrentToolIndex, Is.EqualTo(1));
+            Assert.That(Vector3.Distance(mover.transform.position, positionBefore), Is.LessThan(0.05f));
+
+            byte[] maskAfter = ReadMask(road);
+            Assert.That(maskAfter.Length, Is.EqualTo(maskBefore.Length));
+            int maxDiff = 0;
+            for (int i = 0; i < maskBefore.Length; i++) maxDiff = Mathf.Max(maxDiff, Mathf.Abs(maskBefore[i] - maskAfter[i]));
+            Debug.Log($"AWWC test: restored road mask {maskAfter.Length} texels, max difference {maxDiff}");
+            Assert.That(maxDiff, Is.LessThanOrEqualTo(1), "the paint mask should come back texel for texel");
+
+            // Measuring the restored mask again gives the saved coverage.
+            PaintSystem.Instance.RequestMeasure(road);
+            yield return new WaitForSecondsRealtime(0.5f);
+            Assert.That(road.Coverage, Is.EqualTo(coverageBefore).Within(0.002f));
+
+            yield return Capture("08_after_load", new Vector3(5.5f, 4.5f, 1f), new Vector3(1.5f, 0f, 9f), painter);
+        }
+
+        [UnityTest]
+        public IEnumerator SaveAndLoad_CompletedAreaStaysOpenWithoutCelebrating()
+        {
+            yield return LoadScene();
+            var area = Object.FindAnyObjectByType<PaintArea>();
+            foreach (var s in area.Surfaces) s.PaintFully();
+            yield return new WaitForSecondsRealtime(1.0f);
+            Assert.That(area.Completed);
+            float coins = Object.FindAnyObjectByType<Wallet>().Balance;
+            SaveSystem.Instance.SaveBlocking();
+
+            yield return LoadScene();
+            area = Object.FindAnyObjectByType<PaintArea>();
+            yield return null;
+            Assert.That(area.Completed);
+            Assert.That(GameObject.Find("Gate_ToTheVillage"), Is.Null, "gate should already be open");
+            Assert.That(area.Coverage, Is.GreaterThan(0.97f));
+            var feedback = Object.FindAnyObjectByType<PaintFeedback>();
+            Assert.That(feedback.confetti.isPlaying, Is.False, "no confetti when loading a finished area");
+            Assert.That(Object.FindAnyObjectByType<Wallet>().Balance, Is.EqualTo(coins).Within(1e-3f), "no completion bonuses again");
+        }
+
+        [UnityTest]
+        public IEnumerator StartOver_ErasesTheSave()
+        {
+            yield return LoadScene();
+            var area = Object.FindAnyObjectByType<PaintArea>();
+            FirstRoad().PaintFully();
+            yield return new WaitForSecondsRealtime(0.5f);
+            SaveSystem.Instance.SaveBlocking();
+            Assert.That(SaveSystem.Instance.HasSave);
+
+            SaveSystem.Instance.DeleteSaveAndRestart();
+            yield return null;
+            yield return LoadScene();
+            Assert.That(SaveSystem.Instance.HasSave, Is.False);
+            Assert.That(SaveSystem.Instance.LoadedFromSave, Is.False);
+            Assert.That(FirstRoad().Coverage, Is.EqualTo(0f));
+        }
 
         IEnumerator LoadScene()
         {

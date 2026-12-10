@@ -97,6 +97,14 @@ namespace AWWC.Painting
 
         [Header("Pause")]
         public CanvasGroup pauseGroup;
+        public Text pauseSaveText;
+        public Button startOverButton;
+        public Text startOverLabel;
+        [Tooltip("Seconds the 'click again to erase' confirmation stays armed.")]
+        public float startOverConfirmSeconds = 3f;
+
+        [Header("Saving")]
+        public CanvasGroup savedToastGroup;
 
         [Header("First-time Hints")]
         public bool showHints = true;
@@ -121,6 +129,9 @@ namespace AWWC.Painting
         float gainTimer;
         string lockedMessage;
         float lockedTimer;
+        float savedToastTimer;
+        float startOverArmed;
+        bool snapAfterLoad;
 
         void OnEnable()
         {
@@ -131,6 +142,9 @@ namespace AWWC.Painting
             }
             if (tank != null) tank.Refilled += OnRefilled;
             if (wallet != null) wallet.Changed += OnCoinsChanged;
+            SaveSystem.Saved += OnSaved;
+            SaveSystem.Loaded += OnLoaded;
+            if (startOverButton != null) startOverButton.onClick.AddListener(OnStartOver);
         }
 
         void OnDisable()
@@ -142,6 +156,29 @@ namespace AWWC.Painting
             }
             if (tank != null) tank.Refilled -= OnRefilled;
             if (wallet != null) wallet.Changed -= OnCoinsChanged;
+            SaveSystem.Saved -= OnSaved;
+            SaveSystem.Loaded -= OnLoaded;
+            if (startOverButton != null) startOverButton.onClick.RemoveListener(OnStartOver);
+        }
+
+        void OnSaved() => savedToastTimer = 1.8f;
+
+        // Show loaded values straight away instead of counting up from zero or replaying the banner.
+        void OnLoaded()
+        {
+            snapAfterLoad = true;
+            if (wallet != null) shownCoins = wallet.Coins;
+            if (area != null && area.Completed) bannerShown = true;
+        }
+
+        void OnStartOver()
+        {
+            if (startOverArmed > 0f)
+            {
+                if (SaveSystem.Instance != null) SaveSystem.Instance.DeleteSaveAndRestart();
+                return;
+            }
+            startOverArmed = startOverConfirmSeconds;
         }
 
         void OnCoinsChanged(int delta)
@@ -170,6 +207,7 @@ namespace AWWC.Painting
             SetAlpha(lowPaintGroup, 0f);
             SetAlpha(promptGroup, 0f);
             SetAlpha(coinGainGroup, 0f);
+            SetAlpha(savedToastGroup, 0f);
             if (wallet != null) shownCoins = wallet.Coins;
 
             if (area != null)
@@ -201,7 +239,38 @@ namespace AWWC.Painting
             UpdateCoins(dt);
             bool paused = !FirstPersonController.CursorCaptured && !FirstPersonController.MenuOpen;
             Fade(pauseGroup, paused ? 1f : 0f, dt, 10f);
+            UpdateSaving(dt, paused);
             Fade(rootGroup, FirstPersonController.MenuOpen ? 0f : 1f, dt, 8f);
+        }
+
+        // ------------------------------------------------------------------ saving and pause
+
+        void UpdateSaving(float dt, bool paused)
+        {
+            savedToastTimer -= dt;
+            Fade(savedToastGroup, savedToastTimer > 0f ? 1f : 0f, dt, 6f);
+
+            if (pauseGroup != null)
+            {
+                pauseGroup.blocksRaycasts = paused;
+                pauseGroup.interactable = paused;
+            }
+            if (!paused) startOverArmed = 0f;
+            startOverArmed -= dt;
+            if (startOverLabel != null)
+                startOverLabel.text = startOverArmed > 0f ? "Click again to erase all progress" : "Start over";
+
+            if (pauseSaveText != null && paused)
+            {
+                var save = SaveSystem.Instance;
+                if (save == null) pauseSaveText.text = "";
+                else if (save.LastSaveTime < 0f) pauseSaveText.text = "Progress saves automatically";
+                else
+                {
+                    int ago = Mathf.FloorToInt(Time.unscaledTime - save.LastSaveTime);
+                    pauseSaveText.text = ago < 5 ? "Progress saved just now" : ago < 120 ? $"Progress saved {ago} s ago" : $"Progress saved {ago / 60} min ago";
+                }
+            }
         }
 
         // ------------------------------------------------------------------ coins
@@ -235,6 +304,11 @@ namespace AWWC.Painting
         {
             if (area == null) return;
             float actual = area.PaintedArea;
+            if (snapAfterLoad && area.TotalArea > 0f)
+            {
+                snapAfterLoad = false;
+                displayedArea = lastArea = actual;
+            }
             if (actual > lastArea + 0.01f) areaPop = 1f;
             lastArea = actual;
             displayedArea = Mathf.Lerp(displayedArea, actual, 1f - Mathf.Exp(-12f * dt));

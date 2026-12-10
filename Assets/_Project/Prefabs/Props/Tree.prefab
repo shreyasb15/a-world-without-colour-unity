@@ -128,6 +128,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 
 --- !u!1 &3712161858610091729
 GameObject:
   m_ObjectHideFlags: 0
@@ -291,6 +292,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 
 --- !u!1 &8877160973156765878
 GameObject:
   m_ObjectHideFlags: 0
@@ -419,6 +421,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 
 --- !u!1 &8966860305276599006
 GameObject:
   m_ObjectHideFlags: 0
@@ -547,3 +550,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 

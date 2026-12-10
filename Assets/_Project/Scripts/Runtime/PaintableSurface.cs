@@ -41,6 +41,9 @@ namespace AWWC.Painting
         [Tooltip("Count this object towards its Paint Area's colour goal.")]
         public bool countsTowardsArea = true;
 
+        [Tooltip("Identifies this object in save files. Assigned automatically when the scene is saved.")]
+        [SerializeField] string saveId;
+
         MeshRenderer meshRenderer;
         MaterialPropertyBlock block;
         float referenceSum = -1f;
@@ -57,6 +60,15 @@ namespace AWWC.Painting
             meshRenderer != null && meshRenderer.sharedMaterial != null && meshRenderer.sharedMaterial.HasProperty(BaseColorId)
                 ? meshRenderer.sharedMaterial.GetColor(BaseColorId)
                 : Color.white;
+
+        /// <summary>True once any paint has been applied (so saving knows to store the mask).</summary>
+        public bool HasPaint { get; internal set; }
+
+        /// <summary>Stable id for save files; falls back to the hierarchy path if none was assigned.</summary>
+        public string SaveId => string.IsNullOrEmpty(saveId) ? HierarchyPath() : saveId;
+
+        /// <summary>The raw assigned id (editor tooling uses this to fix missing or duplicate ids).</summary>
+        public string AssignedSaveId { get => saveId; set => saveId = value; }
 
         internal bool ReadbackInFlight { get; private set; }
         internal float LastMeasureTime { get; private set; } = -999f;
@@ -156,6 +168,32 @@ namespace AWWC.Painting
                 SurfaceCompleted?.Invoke(this);
             }
             return true;
+        }
+
+        /// <summary>
+        /// Puts saved paint back without any of the usual side effects: no coins, no completion
+        /// sparkles, no tank use. <paramref name="mask"/> may be a different size from the current
+        /// mask (it's resampled).
+        /// </summary>
+        public void RestorePaint(Texture2D mask, float coverage, bool complete)
+        {
+            if (!IsInitialised) return;
+            if (mask != null)
+            {
+                mask.filterMode = mask.width == Mask.width ? FilterMode.Point : FilterMode.Bilinear;
+                Graphics.Blit(mask, Mask);
+                Mask.GenerateMips();
+            }
+            Coverage = Mathf.Clamp01(coverage);
+            IsComplete = complete;
+            HasPaint = coverage > 0f || mask != null;
+        }
+
+        string HierarchyPath()
+        {
+            var path = name;
+            for (var t = transform.parent; t != null; t = t.parent) path = t.name + "/" + path;
+            return path;
         }
 
         static float ComputeWorldArea(Mesh mesh, Transform t)

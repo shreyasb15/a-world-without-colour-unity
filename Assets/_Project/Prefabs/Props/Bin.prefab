@@ -161,6 +161,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 
 --- !u!1 &6881840499363080302
 GameObject:
   m_ObjectHideFlags: 0
@@ -289,3 +290,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 

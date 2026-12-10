@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 namespace AWWC.Painting
@@ -68,7 +69,7 @@ namespace AWWC.Painting
             if (!menuBusy)
             {
                 if (kb != null && kb.escapeKey.wasPressedThisFrame) SetCursorCaptured(false);
-                else if (!CursorCaptured && attack.WasPressedThisFrame()) SetCursorCaptured(true);
+                else if (!CursorCaptured && attack.WasPressedThisFrame() && !PointerOverUI()) SetCursorCaptured(true);
             }
 
             UpdateLook();
@@ -124,5 +125,24 @@ namespace AWWC.Painting
         }
 
         static float NormalisePitch(float x) => x > 180f ? x - 360f : x;
+
+        // Clicking a button on the pause card shouldn't also resume the game.
+        static bool PointerOverUI() => EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+
+        /// <summary>Camera pitch in degrees (positive looks down).</summary>
+        public float Pitch => pitch;
+
+        /// <summary>Moves the player instantly (e.g. when loading a save).</summary>
+        public void Teleport(Vector3 position, float yaw, float newPitch)
+        {
+            bool wasEnabled = controller.enabled;
+            controller.enabled = false;
+            transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            controller.enabled = wasEnabled;
+            horizontalVelocity = Vector3.zero;
+            verticalVelocity = 0f;
+            pitch = Mathf.Clamp(newPitch, minPitch, maxPitch);
+            if (cameraPivot != null) cameraPivot.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+        }
     }
 }

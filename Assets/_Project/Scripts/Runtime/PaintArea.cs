@@ -68,6 +68,15 @@ namespace AWWC.Painting
                 Complete();
         }
 
+        /// <summary>Marks the area as already completed (from a save): opens gates, no celebration.</summary>
+        public void RestoreCompleted()
+        {
+            if (Completed) return;
+            Completed = true;
+            foreach (var go in disableOnComplete) if (go != null) go.SetActive(false);
+            foreach (var go in enableOnComplete) if (go != null) go.SetActive(true);
+        }
+
         [ContextMenu("Complete Now")]
         public void Complete()
         {

@@ -128,6 +128,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 
 --- !u!1 &1829626278452823835
 GameObject:
   m_ObjectHideFlags: 0
@@ -256,6 +257,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 
 --- !u!1 &1997387788098546140
 GameObject:
   m_ObjectHideFlags: 0
@@ -361,6 +363,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 
 --- !u!1 &3562074771696469777
 GameObject:
   m_ObjectHideFlags: 0
@@ -489,6 +492,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 
 --- !u!1 &5119778666636386674
 GameObject:
   m_ObjectHideFlags: 0
@@ -617,6 +621,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 
 --- !u!1 &5366893325026045337
 GameObject:
   m_ObjectHideFlags: 0
@@ -745,6 +750,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 
 --- !u!1 &5545353904455626218
 GameObject:
   m_ObjectHideFlags: 0
@@ -873,6 +879,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 
 --- !u!1 &6546886957037817535
 GameObject:
   m_ObjectHideFlags: 0
@@ -978,6 +985,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 
 --- !u!1 &8421962953545982753
 GameObject:
   m_ObjectHideFlags: 0
@@ -1146,3 +1154,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: AWWC.Painting::AWWC.Painting.PaintableSurface
   resolutionOverride: 0
   countsTowardsArea: 1
+  saveId: 

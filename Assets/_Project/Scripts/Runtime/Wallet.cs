@@ -31,6 +31,16 @@ namespace AWWC.Painting
             if (delta != 0) Changed?.Invoke(delta);
         }
 
+        /// <summary>Exact balance including fractions (for saving).</summary>
+        public float Balance => balance;
+
+        /// <summary>Sets the balance from a save without raising <see cref="Changed"/>.</summary>
+        public void Restore(float savedBalance, float savedTotalEarned)
+        {
+            balance = Mathf.Max(0f, savedBalance);
+            TotalEarned = Mathf.Max(0f, savedTotalEarned);
+        }
+
         public bool CanAfford(int cost) => Coins >= cost;
 
         public bool TrySpend(int cost)

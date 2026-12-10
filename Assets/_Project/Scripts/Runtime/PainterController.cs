@@ -135,6 +135,12 @@ namespace AWWC.Painting
             SetTool(index, notify: true);
         }
 
+        /// <summary>Switches tool without the switch sound or popup (used when loading).</summary>
+        public void SelectToolSilently(int index)
+        {
+            if (IsToolUnlocked(index)) SetTool(index, notify: false);
+        }
+
         void SetTool(int index, bool notify)
         {
             if (tools == null || index < 0 || index >= tools.Length || index == CurrentToolIndex) return;

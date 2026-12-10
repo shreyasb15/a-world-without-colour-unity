@@ -36,6 +36,15 @@ Gamepad works too: right trigger paints, X/West refills.
 - Items: Roller and Wide Roller (tool unlocks), Bigger Tank, Quick Shoes (move speed), Extension Pole (reach), Wider Strokes (stroke width) and Coin Bonus.
 - For testing, the Player's `Wallet` has an *Add 500 Coins* context-menu item.
 
+## Saving
+
+- **What's saved:** every painted object's paint mask, coins, upgrade levels, paint in the tank, the player's position, view and tool, and which areas are complete.
+- **When:** every 30 s if something changed, about 2 s after a purchase or a completed area, and when the game quits (including leaving Play mode). The save loads automatically when the scene starts. Loading doesn't pay coins again, replay celebrations or use paint.
+- **Where:** `Application.persistentDataPath/Saves/PaintingPrototype_slot1/`. `save.json` is readable; `paint.bin` holds the gzip-compressed masks (unpainted objects are skipped). On a Mac that's `~/Library/Application Support/<company>/A World Without Colour/Saves/`.
+- **Start over:** press Esc, then click *Start over* twice. This deletes the save and restarts the scene.
+- **Save IDs:** each `PaintableSurface` has a hidden save id, assigned automatically when the scene is saved or Play mode starts (copy-pasted duplicates get new ones). Moving or renaming objects keeps their paint. **AWWC > Rebuild Painting Prototype** regenerates the scene with new ids, so old saves won't match after a rebuild.
+- Tune intervals and the slot name on the `SaveSystem` object in the scene.
+
 ## Presentation
 
 - **HUD** (`Prefabs/HUD`): an area card (m² painted with a count-up, progress towards the goal, "objects left" near the end), a crosshair ring tinted with the colour of whatever you're aiming at, a paint meter in your current paint colour (it pulses when low), a tool hotbar with icons, first-time hints, the "came alive" banner, and a pause card with the controls. Everything is ordinary uGUI using the Fredoka font, so edit the prefab directly.

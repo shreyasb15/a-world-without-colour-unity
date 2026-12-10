@@ -774,6 +774,14 @@ namespace AWWC.Painting.Editor
             events.AddComponent<UnityEngine.EventSystems.EventSystem>();
             events.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>().AssignDefaultActions();
 
+            var save = new GameObject("SaveSystem").AddComponent<SaveSystem>();
+            save.painter = hud.painter;
+            save.wallet = hud.wallet;
+            save.upgrades = hud.upgrades;
+            save.tank = hud.tank;
+            save.mover = player.GetComponent<FirstPersonController>();
+            SaveIdTools.AssignIds(scene);
+
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         }
